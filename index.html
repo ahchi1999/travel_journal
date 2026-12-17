@@ -94,6 +94,17 @@ body.dragging{-webkit-user-select:none;user-select:none;cursor:grabbing}
 .stars{color:var(--accent);display:flex;gap:1px}.stars svg{width:14px;height:14px;fill:currentColor;stroke:none}
 .tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:500;padding:3px 10px;border-radius:var(--r-pill);background:var(--sage-soft);color:var(--sage)}
 .tag.rose{background:var(--accent-soft);color:var(--accent)}
+.tag.gray{background:var(--surface-2);color:var(--ink-2)}
+.who{display:flex;flex-wrap:wrap;gap:8px}
+.who label{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 12px;border-radius:var(--r-pill);background:var(--surface-2);font-size:15px}
+.who input{width:18px;height:18px;accent-color:var(--accent)}
+.pp{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.pp:last-child{border-bottom:0}
+.pp .t{flex:1;min-width:0}
+.pp .t .cap{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.pp .mini{min-height:36px;padding:6px 12px;font-size:14px}
+.owe{display:flex;align-items:center;gap:10px;padding:10px 0}
+.owe b{flex:1}
 .tag svg{width:14px;height:14px}
 .must{background:var(--sand);border-radius:var(--r-sm);padding:7px 10px;font-size:13px}.must em{font-style:normal;color:var(--accent);margin-right:6px}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
@@ -189,7 +200,7 @@ const DBCOL = {
   places: [...BASE, 'trip_id', 'name', 'type', 'area', 'rating', 'maps_url', 'hours', 'must', 'status', 'note'],
   plan_items: [...BASE, 'trip_id', 'date', 'slot', 'type', 'title', 'note', 'place_id', 'transport_id', 'done', 'sort_order'],
   shop_items: [...BASE, 'trip_id', 'title', 'category', 'where_to_buy', 'place_id', 'for_whom', 'qty', 'est_price', 'currency', 'bought', 'note'],
-  expenses: [...BASE, 'trip_id', 'title', 'amount', 'currency', 'fx_rate', 'date', 'category', 'pay_method', 'note'],
+  expenses: [...BASE, 'trip_id', 'title', 'amount', 'currency', 'fx_rate', 'date', 'category', 'pay_method', 'note', 'paid_by', 'split_with'],
   journal_entries: [...BASE, 'trip_id', 'date', 'title', 'mood', 'one_line', 'note'],
   milestones: [...BASE, 'trip_id', 'date', 'title', 'type', 'note'],
   packing_items: [...BASE, 'category', 'name', 'qty', 'essential', 'packed']
@@ -236,12 +247,14 @@ const repo = (() => {
     if (error) throw error;
     cache[t] = data.map(r => fromDB(t, r)); overlay(t);
   }
+  async function fetchPeople(tid) { const { data, error } = await sb.rpc('trip_people', { p_trip: tid }); if (error) throw error; (cache.__people || (cache.__people = {}))[tid] = data || []; }
   async function loadAll() {
     if (!sb || !user) return;
-    try { for (const t of COLS) await fetchTable(t); loaded = true; cache.__uid = user.id; persist(); if (status !== 'live') status = 'live'; notify(); }
+    try { for (const t of COLS) await fetchTable(t); for (const tr of cache.trips || []) { try { await fetchPeople(tr.id); } catch (e) {} } loaded = true; cache.__uid = user.id; persist(); if (status !== 'live') status = 'live'; notify(); }
     catch (e) { if (!loaded) status = 'slow'; later(); }
   }
-  const refetchSoon = t => { if (!COLS.includes(t)) return; clearTimeout(refH[t]); refH[t] = setTimeout(async () => { try { await fetchTable(t); persist(); notify(); } catch (e) {} }, 250); };
+  const refetchSoon = t => { if (t === 'trip_members' || t === 'trip_invites') { clearTimeout(refH.pp); refH.pp = setTimeout(async () => { for (const tr of cache.trips || []) { try { await fetchPeople(tr.id); } catch (e) {} } persist(); notify(); }, 250); return; }
+    if (!COLS.includes(t)) return; clearTimeout(refH[t]); refH[t] = setTimeout(async () => { try { await fetchTable(t); persist(); notify(); } catch (e) {} }, 250); };
   async function onUser(u) {
     if (user && user.id === u.id) return;
     user = u;
@@ -277,7 +290,13 @@ const repo = (() => {
     async sendLink(email) { return sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } }); },
     async verifyCode(email, token) { return sb.auth.verifyOtp({ email, token, type: 'email' }); },
     async signOut() { if (outbox.length) await flush(); await sb.auth.signOut(); cache = {}; outbox = []; persist(); },
-    async invite(trip_id, email) { return sb.from('trip_invites').insert({ trip_id, email: email.trim().toLowerCase(), role: 'editor' }); },
+    async invite(trip_id, email, nickname) { const r = await sb.from('trip_invites').insert({ trip_id, email: email.trim().toLowerCase(), role: 'editor', nickname: (nickname || '').trim() || null }); if (!r.error) { try { await fetchPeople(trip_id); persist(); notify(); } catch (e) {} } return r; },
+    people(trip_id) { return ((cache.__people || {})[trip_id] || []).slice().sort((a, b) => (b.role === 'owner') - (a.role === 'owner') || (b.joined - a.joined) || a.email.localeCompare(b.email)); },
+    async refreshPeople(trip_id) { try { await fetchPeople(trip_id); persist(); notify(); } catch (e) {} },
+    async setNickname(trip_id, email, nick) { const r = await sb.rpc('set_nickname', { p_trip: trip_id, p_email: email, p_nick: nick }); if (!r.error) await this.refreshPeople(trip_id); return r; },
+    async removePerson(trip_id, p) { const r = p.joined ? await sb.from('trip_members').delete().eq('trip_id', trip_id).eq('user_id', p.user_id) : await sb.from('trip_invites').delete().eq('trip_id', trip_id).eq('email', p.email); if (!r.error) await this.refreshPeople(trip_id); return r; },
+    async passwordSignIn(email, password) { return sb.auth.signInWithPassword({ email, password }); },
+    async setPassword(password) { return sb.auth.updateUser({ password }); },
     async members(trip_id) { const { data } = await sb.from('trip_members').select('user_id, role').eq('trip_id', trip_id); return data || []; }
   };
 })();
@@ -288,7 +307,8 @@ const E = {
   planType: { sight: ['景點', 'camera'], food: ['餐廳', 'utensils'], transport: ['交通', 'plane'], shopping: ['購物', 'bag'], stay: ['住宿', 'bed'], other: ['其他', 'star'] },
   placeType: { food: ['餐廳', 'utensils'], cafe: ['咖啡甜點', 'coffee'], sight: ['景點', 'camera'], shopping: ['購物', 'bag'], stay: ['住宿', 'bed'] },
   placeState: { want: ['想去', 'heart'], visited: ['去過了', 'checkc'] },
-  spendCat: { food: ['餐飲', 'utensils'], transport: ['交通', 'bus'], stay: ['住宿', 'bed'], ticket: ['門票', 'ticket'], activity: ['活動', 'sparkle'], shopping: ['購物', 'bag'], other: ['其他', 'dots'] },
+  spendCat: { food: ['餐飲', 'utensils'], transport: ['交通', 'bus'], stay: ['住宿', 'bed'], ticket: ['門票', 'ticket'], activity: ['活動', 'sparkle'], shopping: ['購物', 'bag'], other: ['其他', 'dots'], settle: ['還款', 'exchange'] },
+  spendPick: { food: ['餐飲'], transport: ['交通'], stay: ['住宿'], ticket: ['門票'], activity: ['活動'], shopping: ['購物'], other: ['其他'] },
   pay: { cash: ['現金'], card: ['信用卡'], transit_card: ['交通卡'], e_pay: ['電子支付'] },
   shopCat: { beauty: ['美妝'], drugstore: ['藥妝'], snack: ['零食'], gift: ['伴手禮'], clothing: ['衣物'], daily: ['生活用品'], other: ['其他'] },
   mood: { great: ['超開心'], good: ['不錯'], relaxed: ['放鬆'], tired: ['好累'] },
@@ -299,10 +319,24 @@ const E = {
 };
 const L = (g, k) => (E[g][k] || [k || ''])[0];
 const I = (g, k, d = 'star') => (E[g][k] || [])[1] || d;
+const myEmail = () => String(repo.user?.email || '').toLowerCase();
+const people = t => (t && repo.people(t.id)) || [];
+const dn = (t, em) => { em = String(em || '').toLowerCase(); if (!em) return ''; if (em === myEmail()) return '我'; const p = people(t).find(x => x.email === em); return (p && p.nickname) || em.split('@')[0]; };
+/* who owes whom, in TWD; only expenses with split_with count */
+function splitCalc(t, list) {
+  const bal = {}, paid = {}, share = {}; const add = (o, k, v) => { o[k] = (o[k] || 0) + v; };
+  for (const e of list) { const sw = Array.isArray(e.split_with) ? e.split_with : []; if (!e.paid_by || !sw.length) continue; const v = twd(t, e.amount, e.currency);
+    if (e.category === 'settle') { add(bal, e.paid_by, v); add(bal, sw[0], -v); continue; }
+    add(paid, e.paid_by, v); add(bal, e.paid_by, v); for (const w of sw) { add(share, w, v / sw.length); add(bal, w, -v / sw.length); } }
+  const cr = Object.entries(bal).filter(x => x[1] > 0.5).sort((a, b) => b[1] - a[1]), db = Object.entries(bal).filter(x => x[1] < -0.5).map(([k, v]) => [k, -v]).sort((a, b) => b[1] - a[1]);
+  const moves = []; let i = 0, j = 0; while (i < db.length && j < cr.length) { const m = Math.min(db[i][1], cr[j][1]); moves.push([db[i][0], cr[j][0], Math.round(m)]); db[i][1] -= m; cr[j][1] -= m; if (db[i][1] < 0.5) i++; if (cr[j][1] < 0.5) j++; }
+  return { bal, paid, share, moves: moves.filter(m => m[2] > 0) };
+}
 
 /* ---------- forms: one schema drives the quick-add sheet ---------- */
 const FORMS = {
-  expenses: { label: '支出', f: [['title', '項目', 'text', 1], ['amount', '金額', 'number', 1, 'half'], ['currency', '幣別', 'select:currency', 0, 'half'], ['date', '日期', 'date', 0, 'half'], ['pay_method', '付款方式', 'select:pay', 0, 'half'], ['category', '類別', 'chips:spendCat'], ['note', '備註', 'textarea']] },
+  expenses: { label: '支出', f: [['title', '項目', 'text', 1], ['amount', '金額', 'number', 1, 'half'], ['currency', '幣別', 'select:currency', 0, 'half'], ['date', '日期', 'date', 0, 'half'], ['pay_method', '付款方式', 'select:pay', 0, 'half'], ['category', '類別', 'chips:spendPick'], ['paid_by', '誰付的', 'payer'], ['split_with', '分給誰（平分）', 'split'], ['note', '備註', 'textarea']] },
+  settle: { label: '還款', table: 'expenses', f: [['amount', '金額', 'number', 1, 'half'], ['currency', '幣別', 'select:currency', 0, 'half'], ['paid_by', '誰還錢', 'payer'], ['split_with', '還給誰', 'payee'], ['date', '日期', 'date'], ['note', '備註', 'textarea']] },
   plan_items: { label: '行程', f: [['title', '行程內容', 'text', 1], ['date', '日期', 'date', 1, 'half'], ['type', '類型', 'select:planType', 0, 'half'], ['slot', '時段', 'chips:slot'], ['place_id', '連結收藏', 'place'], ['note', '備註', 'textarea']] },
   places: { label: '收藏', f: [['name', '名稱', 'text', 1], ['type', '類型', 'chips:placeType'], ['area', '區域', 'text', 0, 'half'], ['rating', '推薦度', 'select:rating', 0, 'half'], ['hours', '營業時間', 'text'], ['must', '必點／重點', 'text'], ['maps_url', 'Google 地圖連結', 'url'], ['status', '狀態', 'chips:placeState'], ['note', '備註', 'textarea']] },
   shop_items: { label: '購物', f: [['title', '品項', 'text', 1], ['category', '分類', 'select:shopCat', 0, 'half'], ['for_whom', '幫誰買', 'text', 0, 'half'], ['where', '哪裡買', 'text'], ['place_id', '連結收藏', 'place'], ['est_price', '預估價格', 'number', 0, 'half'], ['currency', '幣別', 'select:currency', 0, 'half'], ['note', '備註', 'textarea']] },
@@ -428,24 +462,35 @@ V.places = async () => {
 };
 
 V.spend = async () => {
-  const t = await trip(); const list = (await repo.list('expenses', { trip_id: t.id })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const t = await trip(); const all = (await repo.list('expenses', { trip_id: t.id })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const list = all.filter(e => e.category !== 'settle');
   const total = list.reduce((s, e) => s + twd(t, e.amount, e.currency), 0);
-  const byCat = Object.keys(E.spendCat).map(k => [k, list.filter(e => e.category === k).reduce((s, e) => s + twd(t, e.amount, e.currency), 0)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
+  const byCat = Object.keys(E.spendPick).map(k => [k, list.filter(e => e.category === k).reduce((s, e) => s + twd(t, e.amount, e.currency), 0)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...byCat.map(x => x[1])); const colors = ['var(--accent)', 'var(--sage)', 'var(--ink-2)', 'var(--line)'];
-  const dates = [...new Set(list.map(e => e.date))];
-  const lc = t.local_currency || 'KRW';
+  const dates = [...new Set(all.map(e => e.date))];
+  const lc = t.local_currency || 'KRW'; const pp = people(t); const multi = pp.length > 1;
+  const sp = multi ? splitCalc(t, all) : null;
+  const cap = e => { if (e.category === 'settle') return `還款 · ${esc(dn(t, e.paid_by))} → ${esc(dn(t, (e.split_with || [])[0]))}`;
+    const bits = [L('spendCat', e.category), L('pay', e.pay_method)];
+    if (multi && e.paid_by) bits.push(`${dn(t, e.paid_by)}付`); if (multi) bits.push(Array.isArray(e.split_with) && e.split_with.length ? (e.split_with.length === 1 ? `只算${dn(t, e.split_with[0])}` : `${e.split_with.length} 人分`) : '不分帳');
+    return bits.map(esc).join(' · '); };
+  const splitCard = !multi ? '' : `<section class="card"><h2>分帳</h2>
+   ${pp.map(p => { const k = p.email; return `<div class="row between"><span>${esc(dn(t, k))}</span><span class="cap">付了 ${money(Math.round(sp.paid[k] || 0))} · 應分 ${money(Math.round(sp.share[k] || 0))}</span></div>`; }).join('')}
+   ${sp.moves.length ? sp.moves.map(([a, b, v]) => `<div class="owe"><b>${esc(dn(t, a))} 給 ${esc(dn(t, b))} ${money(v)}</b><button type="button" class="btn mini" data-settle="${esc(a)}|${esc(b)}|${v}">記一筆還款</button></div>`).join('') : '<div class="cap">目前互不相欠</div>'}
+   <div class="cap">換算台幣，只算有勾「分給誰」的支出。</div></section>`;
   return `<header class="head"><div><h1>記帳</h1><div class="cap">${esc(t.name)}${list.some(e => e.sample) ? ' · 目前是示意資料' : ''}</div></div></header>
   <section class="card"><span class="cap">已花費（換算台幣）</span>
    <div class="row" style="align-items:baseline;gap:8px;flex-wrap:wrap"><span style="font-size:28px;font-weight:700;line-height:36px">${money(total)}</span>${t.budget_twd ? `<span class="cap">/ 預算 ${money(t.budget_twd)}</span>` : ''}</div>
    ${t.budget_twd ? `<span class="bar"><i style="width:${Math.min(100, total / t.budget_twd * 100)}%"></i></span>` : ''}
    <a href="#settings" class="cap row" style="gap:6px;text-decoration:none">${ic('exchange')}1 ${esc(lc)} = ${rate(t, lc)} 台幣 · 調整匯率</a></section>
+  ${splitCard}
   ${byCat.length ? `<section class="card"><h2>分類</h2>${byCat.map(([k, v], i) => `<div class="row"><span class="cap" style="width:64px;color:var(--ink)">${L('spendCat', k)}</span><span class="bar"><i style="width:${v / max * 100}%;background:${colors[Math.min(i, 3)]}"></i></span><span class="lab" style="width:76px;text-align:right">${money(v)}</span></div>`).join('')}</section>` : ''}
-  ${dates.map(d => { const r = list.filter(e => e.date === d); return `<section class="list"><div class="row between"><h2>${d ? mdw(d) : '未填日期'}</h2><span class="cap" style="font-weight:500">${money(r.reduce((s, e) => s + twd(t, e.amount, e.currency), 0))}</span></div>
-   <div class="card" style="padding:4px 16px;gap:0">${r.map(e => `<button type="button" class="lr" data-edit="expenses:${esc(e.id)}"><span class="ico">${ic(I('spendCat', e.category, 'dots'))}</span><span class="t"><b>${esc(e.title)}</b><span class="cap">${L('spendCat', e.category)} · ${L('pay', e.pay_method)}</span></span>
+  ${dates.map(d => { const r = all.filter(e => e.date === d), rs = r.filter(e => e.category !== 'settle'); return `<section class="list"><div class="row between"><h2>${d ? mdw(d) : '未填日期'}</h2><span class="cap" style="font-weight:500">${money(rs.reduce((s, e) => s + twd(t, e.amount, e.currency), 0))}</span></div>
+   <div class="card" style="padding:4px 16px;gap:0">${r.map(e => `<button type="button" class="lr" data-edit="expenses:${esc(e.id)}"><span class="ico">${ic(I('spendCat', e.category, 'dots'))}</span><span class="t"><b>${esc(e.category === 'settle' ? (e.title || '還款') : e.title)}</b><span class="cap">${cap(e)}</span></span>
    <span class="amt"><b style="font-weight:500">${money(e.amount, e.currency)}</b>${e.currency !== 'TWD' ? `<span class="cap">≈ ${money(twd(t, e.amount, e.currency))}</span>` : ''}</span></button>`).join('')}</div></section>`; }).join('') || '<div class="empty">還沒有支出，點右下角記一筆</div>'}`;
 };
 
-const MORE = [['packing', '行李清單', 'luggage', '每趟共用，必要項目重置後保留'], ['shop', '購物清單', 'bag', '要買什麼、幫誰買'], ['transport', '交通', 'plane', '航班與車次'], ['journal', '旅行日誌', 'pencil', '每天一句話'], ['memories', '旅程回顧', 'flag', '旅途中的第一次與里程碑'], ['settings', '旅程設定', 'doc', '日期、預算、匯率']];
+const MORE = [['packing', '行李清單', 'luggage', '每趟共用，必要項目重置後保留'], ['shop', '購物清單', 'bag', '要買什麼、幫誰買'], ['transport', '交通', 'plane', '航班與車次'], ['journal', '旅行日誌', 'pencil', '每天一句話'], ['memories', '旅程回顧', 'flag', '旅途中的第一次與里程碑'], ['settings', '旅程設定', 'doc', '日期、預算、同行者、密碼']];
 V.more = async () => `<header><h1>更多</h1></header><section class="card menu" style="padding:4px 16px;gap:0">${MORE.map(([k, l, i, d]) => `<a class="lr" href="#${k}" style="color:inherit;text-decoration:none"><span class="ico">${ic(i)}</span><span class="t"><b>${l}</b><span class="cap">${d}</span></span>${ic('chev', '')}</a>`).join('')}</section>
   <p class="proto">資料存在這個頁面的雲端資料庫：用同一個帳號在手機或電腦打開都是同一份。沒網路時改的東西會先留在這台裝置，連上後自動上傳。</p>`;
 const back = '<a class="back" href="#more">' + ic('chev') + '更多</a>';
@@ -491,22 +536,31 @@ V.settings = async () => { const t = await trip(); return `${back}<header><h1>�
 
 
 /* ---------- sign in ---------- */
-const login = { email: readLS('tj-login-email', ''), sent: false, busy: false, msg: '' };
+const login = { email: readLS('tj-login-email', ''), sent: false, busy: false, msg: '', pw: !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) };
 const loginView = () => `<header><div><h1>旅行手帳</h1><div class="cap">用 Email 登入，手機和電腦看到同一份旅程</div></div></header>
   <section class="card">
-   <div class="field"><label class="lab" for="loginEmail">Email</label><input id="loginEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" value="${esc(login.email)}" placeholder="you@example.com"></div>
-   <button type="button" class="btn primary" data-act="login"${login.busy ? ' disabled' : ''}>${login.sent ? '再寄一次' : '寄登入信給我'}</button>
-   ${login.sent ? `<div class="cap">信寄出了。可以直接點信裡的連結；如果是從主畫面圖示打開的 App，請把信裡的 6 位數驗證碼填在下面。</div>
-   <div class="field"><label class="lab" for="loginCode">驗證碼</label><input id="loginCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="6 位數字"></div>
-   <button type="button" class="btn" data-act="verify"${login.busy ? ' disabled' : ''}>用驗證碼登入</button>` : ''}
+   <div class="field"><label class="lab" for="loginEmail">Email</label><input id="loginEmail" type="email" inputmode="email" autocomplete="${login.pw ? 'username' : 'email'}" autocapitalize="off" value="${esc(login.email)}" placeholder="you@example.com"></div>
+   ${login.pw ? `<div class="field"><label class="lab" for="loginPw">密碼</label><input id="loginPw" type="password" autocomplete="current-password"></div>
+   <button type="button" class="btn primary" data-act="pwlogin"${login.busy ? ' disabled' : ''}>登入</button>
+   <button type="button" class="cap" data-act="pwmode" style="min-height:44px">還沒設密碼？改用登入信</button>`
+   : `<button type="button" class="btn primary" data-act="login"${login.busy ? ' disabled' : ''}>${login.sent ? '再寄一次' : '寄登入信給我'}</button>
+   ${login.sent ? '<div class="cap">信寄出了，用這台裝置的瀏覽器點信裡的連結就會登入。從主畫面圖示打開的話，請改用密碼登入（密碼要先在「旅程設定」設定）。</div>' : ''}
+   <button type="button" class="cap" data-act="pwmode" style="min-height:44px">已經設過密碼？用密碼登入</button>`}
    ${login.msg ? `<div class="cap" role="alert">${esc(login.msg)}</div>` : ''}
   </section>`;
-const accountCard = t => `<section class="card"><h2>帳號與同行者</h2>
+const accountCard = t => { const pp = people(t); const me = myEmail(); const owner = pp.some(p => p.email === me && p.role === 'owner');
+  return `<section class="card"><h2>同行者</h2>
+  ${pp.length ? pp.map(p => `<div class="pp"><span class="t"><b>${esc(dn(t, p.email))}${p.role === 'owner' ? ' <span class="tag gray">建立者</span>' : ''}</b><span class="cap">${esc(p.email)}${p.joined ? '' : ' · 等對方登入'}</span></span>
+   ${owner && p.role !== 'owner' ? `<button type="button" class="btn mini" data-act="nick" data-tid="${esc(t.id)}" data-em="${esc(p.email)}">改稱呼</button><button type="button" class="btn mini danger" data-act="rmp" data-tid="${esc(t.id)}" data-em="${esc(p.email)}">移除</button>` : owner && p.email === me ? `<button type="button" class="btn mini" data-act="nick" data-tid="${esc(t.id)}" data-em="${esc(p.email)}">改稱呼</button>` : ''}</div>`).join('') : '<div class="cap">還沒有載入同行者名單</div>'}
+  ${owner ? `<div class="grid2"><div class="field"><label class="lab" for="inviteEmail">對方的 Email</label><input id="inviteEmail" type="email" inputmode="email" autocapitalize="off" placeholder="對方登入用的 Email"></div><div class="field"><label class="lab" for="inviteNick">稱呼</label><input id="inviteNick" type="text" placeholder="例如：Alan"></div></div>
+  <button type="button" class="btn" data-act="invite" data-tid="${esc(t.id)}">${ic('plus')}加入同行者</button>
+  <div class="cap">對方用這個 Email 登入旅行手帳後，就會看到這趟旅程，也能一起編輯和記帳。系統不會替你寄信，記得跟對方說一聲。</div>` : '<div class="cap">只有建立旅程的人可以邀請或移除同行者。</div>'}</section>
+  <section class="card"><h2>帳號</h2>
   <div class="cap">登入中：${esc(repo.user?.email || '')}</div>
-  <div class="field"><label class="lab" for="inviteEmail">邀請同行者一起編輯這趟旅程</label><input id="inviteEmail" type="email" inputmode="email" autocapitalize="off" placeholder="對方登入用的 Email"></div>
-  <button type="button" class="btn" data-act="invite" data-tid="${esc(t.id)}">加入邀請</button>
-  <div class="cap">對方用這個 Email 登入旅行手帳後，就會看到這趟旅程。系統不會替你寄信，記得跟對方說一聲。</div>
-  <button type="button" class="btn" data-act="logout">登出</button></section>`;
+  <div class="field"><label class="lab" for="newPw">設定登入密碼</label><input id="newPw" type="password" autocomplete="new-password" minlength="6" placeholder="至少 6 個字"></div>
+  <button type="button" class="btn" data-act="setpw">儲存密碼</button>
+  <div class="cap">設好之後，從手機主畫面的圖示打開時，用 Email 加密碼登入就好，不用再收信。</div>
+  <button type="button" class="btn" data-act="logout">登出</button></section>`; };
 async function authAct(act, b) {
   if (act === 'login') { const em = (document.getElementById('loginEmail')?.value || '').trim();
     if (!/^\S+@\S+\.\S+$/.test(em)) { login.msg = '請填正確的 Email'; return render(); }
@@ -522,12 +576,31 @@ async function authAct(act, b) {
     if (error) { login.msg = '驗證碼不對或過期了，再寄一次試試'; return render(); }
     login.sent = false; return; }
   if (act === 'logout') { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '再按一次確定登出'; return; }
-    await repo.signOut(); location.hash = ''; return render(); }
-  if (act === 'invite') { const em = (document.getElementById('inviteEmail')?.value || '').trim();
+    await repo.signOut(); login.sent = false; login.msg = ''; location.hash = ''; return render(); }
+  if (act === 'pwlogin') { const em = (document.getElementById('loginEmail')?.value || '').trim(), pw = document.getElementById('loginPw')?.value || '';
+    if (!/^\S+@\S+\.\S+$/.test(em)) { login.msg = '請填正確的 Email'; return render(); }
+    if (!pw) { login.msg = '請填密碼'; return render(); }
+    login.email = em; writeLS('tj-login-email', em); login.busy = true; login.msg = ''; render();
+    const { error } = await repo.passwordSignIn(em, pw); login.busy = false;
+    if (error) { login.msg = /confirm/i.test(error.message || '') ? 'Email 還沒驗證，先用登入信登入一次' : '登入失敗。如果還沒設過密碼，請先用「寄登入信」登入一次，再到「旅程設定」設定密碼。'; return render(); }
+    return; }
+  if (act === 'pwmode') { login.pw = !login.pw; login.msg = ''; return render(); }
+  if (act === 'setpw') { const el = document.getElementById('newPw'); const pw = el?.value || '';
+    if (pw.length < 6) return toast('密碼至少要 6 個字');
+    b.disabled = true; const { error } = await repo.setPassword(pw); b.disabled = false;
+    if (error) return toast(/same/i.test(error.message || '') ? '這跟原本的密碼一樣' : /weak|short|length/i.test(error.message || '') ? '密碼太簡單，換一個試試' : '密碼沒存成功，等一下再試');
+    el.value = ''; return toast('密碼已設定，之後可以用 Email 加密碼登入'); }
+  if (act === 'nick') { const tid = b.dataset.tid, em = b.dataset.em; const t = (await repo.list('trips')).find(x => x.id === tid);
+    const cur = (people(t).find(p => p.email === em) || {}).nickname || ''; const v = prompt('稱呼', cur); if (v === null) return;
+    const { error } = await repo.setNickname(tid, em, v.trim()); if (error) return toast('稱呼沒改成功，等一下再試'); toast('已更新稱呼'); return render(); }
+  if (act === 'rmp') { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '再按一次確定'; return; }
+    const tid = b.dataset.tid; const t = (await repo.list('trips')).find(x => x.id === tid); const p = people(t).find(x => x.email === b.dataset.em); if (!p) return;
+    const { error } = await repo.removePerson(tid, p); if (error) return toast('沒移除成功，等一下再試'); toast('已移除'); return render(); }
+  if (act === 'invite') { const em = (document.getElementById('inviteEmail')?.value || '').trim(), nk = (document.getElementById('inviteNick')?.value || '').trim();
     if (!/^\S+@\S+\.\S+$/.test(em)) return toast('請填正確的 Email');
-    const { error } = await repo.invite(b.dataset.tid, em);
+    const { error } = await repo.invite(b.dataset.tid, em, nk);
     if (error) return toast(error.code === '23505' ? '這個 Email 已經邀請過了' : error.code === '42501' ? '只有建立旅程的人可以邀請' : '邀請沒加進去，等一下再試');
-    document.getElementById('inviteEmail').value = ''; return toast('已加入邀請，對方登入後就看得到'); }
+    document.getElementById('inviteEmail').value = ''; toast('已加入，對方登入後就看得到'); return render(); }
 }
 
 /* ---------- render + routing ---------- */
@@ -561,6 +634,10 @@ function fieldHtml([k, label, type, req], v) {
   if (type.startsWith('select:')) { const g = type.slice(7); return `<label class="field"><span class="lab">${label}</span><select id="${id}" name="${k}">${Object.entries(E[g]).map(([c, x]) => `<option value="${c}" ${String(val) === c ? 'selected' : ''}>${x[0]}</option>`).join('')}</select></label>`; }
   if (type === 'place') return `<label class="field"><span class="lab">${label}</span><select id="${id}" name="${k}"><option value="">不連結</option>${sheetCtx.places.map(p => `<option value="${esc(p.id)}" ${val === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>`;
   if (type.startsWith('suggest:') || (type === 'text' && sheetCtx?.sug?.[k]?.length)) return `<div class="field"><label class="lab" for="${id}">${label}</label><div class="combo" data-combo="${type.startsWith('suggest:') ? type.slice(8) : k}"><input id="${id}" name="${k}" type="text" autocomplete="off" autocapitalize="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}_l" value="${esc(val)}" ${req ? 'required' : ''}><button type="button" class="tog" tabindex="-1" aria-label="顯示${label}選項" data-sugtog>${ic('chev', '')}</button><div class="sug" id="${id}_l" role="listbox" hidden></div></div></div>`;
+  if (type === 'payer' || type === 'split' || type === 'payee') { const pp = people(sheetCtx.trip); if (pp.length < 2) return '';
+    if (type === 'split') { const set = new Set(Array.isArray(val) ? val : []); return `<div class="field"><span class="lab">${label}</span><div class="who">${pp.map(p => `<label><input type="checkbox" name="${k}" value="${esc(p.email)}" ${set.has(p.email) ? 'checked' : ''}>${esc(dn(sheetCtx.trip, p.email))}</label>`).join('')}</div><span class="cap">都不勾＝不分帳</span></div>`; }
+    const cur = type === 'payee' ? (Array.isArray(val) ? val[0] : val) : val;
+    return `<label class="field"><span class="lab">${label}</span><select id="${id}" name="${k}">${pp.map(p => `<option value="${esc(p.email)}" ${cur === p.email ? 'selected' : ''}>${esc(dn(sheetCtx.trip, p.email))}</option>`).join('')}</select></label>`; }
   if (type === 'textarea') return `<label class="field"><span class="lab">${label}</span><textarea id="${id}" name="${k}">${esc(val)}</textarea></label>`;
   if (type === 'bool') return `<label class="row" style="min-height:44px"><input type="checkbox" id="${id}" name="${k}" ${val ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--accent)"><span>${label}</span></label>`;
   const sg = type === 'text' && sheetCtx?.sugg?.[k];
@@ -569,11 +646,14 @@ function fieldHtml([k, label, type, req], v) {
 function layout(fs, row) { let out = '', buf = []; for (const f of fs) { const h = fieldHtml(f, row[f[0]]); if (f[4] === 'half') { buf.push(h); if (buf.length === 2) { out += `<div class="grid2">${buf.join('')}</div>`; buf = []; } } else { if (buf.length) { out += `<div class="grid2">${buf.join('')}</div>`; buf = []; } out += h; } } if (buf.length) out += `<div class="grid2">${buf.join('')}</div>`; return out; }
 async function openSheet(table, id, preset = {}) {
   const t = (await trip()) || NOTRIP();
-  let row = id ? await repo.get(table, id) : { ...(DEFAULTS[table] || {}), ...preset };
-  if (!id && ['expenses', 'journal_entries', 'milestones'].includes(table)) row.date = row.date || ymd(new Date());
+  if (table === 'expenses' && id && (await repo.get('expenses', id))?.category === 'settle') table = 'settle';
+  const dbt = (FORMS[table] && FORMS[table].table) || table;
+  let row = id ? await repo.get(dbt, id) : { ...(DEFAULTS[table] || {}), ...preset };
+  if (!id && (table === 'expenses' || table === 'settle')) { const pp = people(t), me = myEmail(); if (pp.length > 1) { if (!row.paid_by) row.paid_by = pp.some(p => p.email === me) ? me : pp[0].email; if (!row.split_with) row.split_with = table === 'settle' ? [pp.find(p => p.email !== row.paid_by).email] : pp.map(p => p.email); } }
+  if (!id && ['expenses', 'settle', 'journal_entries', 'milestones'].includes(table)) row.date = row.date || ymd(new Date());
   if (!id && table === 'plan_items') row.date = state.day || t.start_date;
   if (table === 'trips') row = id ? { ...row, fx_rate: rate(row, row.local_currency) } : { local_currency: t.local_currency, fx_rate: rate(t, t.local_currency) };
-  sheetCtx = { table, id, places: await repo.list('places', { trip_id: t.id }), trip: t, sugg: {} };
+  sheetCtx = { table, dbt, id, places: await repo.list('places', { trip_id: t.id }), trip: t, sugg: {} };
   sheetCtx.sug = {};
   for (const [key, srcs] of Object.entries(SUGGEST)) { const [tb, k] = key.split('.'); if (tb !== table) continue; const vals = [];
     for (const [st, sf, own] of srcs) for (const r of await repo.list(st, own ? { trip_id: t.id } : {})) { const v = String(r[sf] || '').trim(); if (v) vals.push(v); }
@@ -628,13 +708,15 @@ sheetEl.addEventListener('click', e => {
 });
 
 document.getElementById('sheet').addEventListener('submit', async e => {
-  e.preventDefault(); const { table, id, trip: t } = sheetCtx; const F = FORMS[table]; const fd = e.target.elements; const row = id ? { id } : {};
-  for (const [k, , type] of F.f) { const el = fd[k]; if (!el) continue; let v = type === 'bool' ? el.checked : el.value.trim(); if (type === 'number' || k === 'rating') v = v === '' ? null : +v; row[k] = v; }
+  e.preventDefault(); const { table, dbt, id, trip: t } = sheetCtx; const F = FORMS[table]; const fd = e.target.elements; const row = id ? { id } : {};
+  for (const [k, , type] of F.f) { if (type === 'split') { if (e.target.querySelector(`input[name="${k}"]`)) row[k] = [...e.target.querySelectorAll(`input[name="${k}"]:checked`)].map(x => x.value); continue; }
+    const el = fd[k]; if (!el) continue; let v = type === 'bool' ? el.checked : el.value.trim(); if (type === 'number' || k === 'rating') v = v === '' ? null : +v; if (type === 'payee') v = v ? [v] : null; row[k] = v; }
+  if (table === 'settle') { row.category = 'settle'; if (!id) row.title = '還款'; if (row.paid_by && row.split_with && row.split_with[0] === row.paid_by) return toast('還錢的人和收錢的人要不一樣'); }
   if (table === 'trips') { if (row.start_date && row.end_date && row.end_date < row.start_date) [row.start_date, row.end_date] = [row.end_date, row.start_date];
     row.fx = { ...(t.fx || {}), [row.local_currency]: row.fx_rate }; delete row.fx_rate; if (!id) { row.status = 'planning'; row.budget_twd = row.budget_twd ?? null; } }
   else if (!F.global) row.trip_id = t.id;
-  if (table === 'expenses' && !id) row.sample = false;
-  const saved = await repo.put(table, row); closeSheet(); toast(id ? '已更新' : `已新增${F.label}`);
+  if (dbt === 'expenses' && !id) row.sample = false;
+  const saved = await repo.put(dbt, row); closeSheet(); toast(id ? '已更新' : `已新增${F.label}`);
   if (!id && table === 'trips') switchTrip(saved.id);
   if (!id && table === 'plan_items') state.day = row.date;
   render();
@@ -678,9 +760,10 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && infoId) closeInfo()
 
 /* ---------- clicks ---------- */
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-toggle],[data-trip],[data-info],[data-edit],[data-new],[data-day],[data-pf],[data-pa],[data-act],[data-pick],[data-switch],[data-pv],#fab'); if (!b) return;
+  const b = e.target.closest('[data-toggle],[data-trip],[data-info],[data-edit],[data-new],[data-day],[data-pf],[data-pa],[data-act],[data-pick],[data-switch],[data-pv],[data-settle],#fab'); if (!b) return;
   const d = b.dataset;
-  if (['login', 'verify', 'logout', 'invite'].includes(d.act)) return authAct(d.act, b);
+  if (['login', 'verify', 'logout', 'invite', 'pwlogin', 'pwmode', 'setpw', 'nick', 'rmp'].includes(d.act)) return authAct(d.act, b);
+  if (d.settle) { const [a, c, v] = d.settle.split('|'); return openSheet('settle', null, { paid_by: a, split_with: [c], amount: +v, currency: 'TWD' }); }
   if (b.id === 'fab') { const map = { plan: 'plan_items', places: 'places', spend: 'expenses', packing: 'packing_items', shop: 'shop_items', transport: 'transports', journal: 'journal_entries', memories: 'milestones' }; return openSheet(map[state.tab] || 'expenses'); }
   if (d.pick) { const f = document.getElementById('sheet'); f.elements[d.pick].value = d.v; b.parentElement.querySelectorAll('.chip').forEach(c => { const on = c === b; c.classList.toggle('on', on); c.setAttribute('aria-checked', on); }); return; }
   if (d.switch) return openSheet(d.switch);
@@ -698,7 +781,7 @@ document.addEventListener('click', async e => {
   if (d.pa) { state.placeArea = d.pa; return render(); }
   if (d.pv) { state.planView = d.pv; return render(); }
   if (d.act === 'close') return closeSheet();
-  if (d.act === 'del') { if (b.dataset.sure) { await repo.remove(sheetCtx.table, sheetCtx.id); closeSheet(); toast('已刪除'); return render(); } b.dataset.sure = 1; b.textContent = '再按一次確定刪除'; return; }
+  if (d.act === 'del') { if (b.dataset.sure) { await repo.remove(sheetCtx.dbt || sheetCtx.table, sheetCtx.id); closeSheet(); toast('已刪除'); return render(); } b.dataset.sure = 1; b.textContent = '再按一次確定刪除'; return; }
   if (d.act === 'ai') return toast('之後這裡會請 Claude 依收藏排出草稿');
   if (d.act === 'packreset') { const all = await repo.list('packing_items'); const drop = all.filter(p => !p.essential);
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = `再按一次：刪 ${drop.length} 項、留 ${all.length - drop.length} 項`; return; }
@@ -749,7 +832,7 @@ async function endDrag(commit) {
 document.getElementById('fab').innerHTML = ic('plus');
 let liveH = null; repo.onChange(() => { drawSync(); clearTimeout(liveH); liveH = setTimeout(() => { if (drag.on || drag.timer) return; render(); }, 120); });
 addEventListener('keydown', e => { if (e.key !== 'Enter') return; const id = e.target && e.target.id;
-  if (id === 'loginEmail') { e.preventDefault(); authAct('login'); } else if (id === 'loginCode') { e.preventDefault(); authAct('verify'); } });
+  if (id === 'loginEmail') { e.preventDefault(); authAct(login.pw ? 'pwlogin' : 'login'); } else if (id === 'loginPw') { e.preventDefault(); authAct('pwlogin'); } });
 render();
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
