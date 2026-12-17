@@ -436,7 +436,8 @@ V.plan = async () => {
   const s0 = Math.max(0, Math.min(i, ds.length - 3)); const win = three ? ds.slice(s0, s0 + 3) : [state.day];
   const seg = `<div class="seg" role="group" aria-label="檢視方式">${[['day', '單日'], ['3day', '三天']].map(([k, l]) => `<button type="button" data-pv="${k}" aria-pressed="${(three ? '3day' : 'day') === k}">${l}</button>`).join('')}</div>`;
   return `<header class="head"><div><h1>行程</h1><div class="cap">${esc(t.name)} · ${all.length} 個安排 · 長按可拖移</div></div>
-   <button type="button" class="btn soft" data-act="ai">${ic('sparkle')}Claude 排行程</button></header>
+   <button type="button" class="btn soft" data-act="ai">${ic('sparkle')}一鍵排程</button></header>
+  ${state.lastBatch && state.lastBatch.length ? `<div class="row between card" style="padding:8px 16px"><span class="cap">剛剛用一鍵排程加了 ${state.lastBatch.length} 項</span><button type="button" class="btn mini" data-act="aiundo">復原</button></div>` : ''}
   <div class="chips" role="tablist">${ds.map(d => { const x = parseD(d); return `<button type="button" role="tab" class="chip ${win.includes(d) ? 'on' : ''}" data-day="${d}" aria-selected="${win.includes(d)}">${md(d)} ${WK[x.getDay()]}<small>${all.filter(p => p.date === d).length} 項</small></button>`; }).join('')}</div>
   ${three ? `<section class="list"><div class="row between"><h2>第 ${s0 + 1}–${s0 + win.length} 天</h2>${seg}</div><div class="cols">${win.map(d => { const r = all.filter(p => p.date === d); return `<div class="col"><div class="col-h"><b>${md(d)}</b> <span class="cap">${WK[parseD(d).getDay()]}</span></div>${bySlot(r, d, true)}${r.length ? '' : '<div class="cap" style="text-align:center;padding:8px 0">沒有安排</div>'}</div>`; }).join('')}</div></section>`
   : `<section class="list"><div class="row between"><h2>第 ${i + 1} 天 · ${mdw(state.day)}</h2>${seg}</div>${plans.length ? '' : '<div class="empty">這天還沒有行程，點右下角加一個</div>'}${bySlot(plans, state.day, true)}</section>`}`;
@@ -672,6 +673,50 @@ async function openSheet(table, id, preset = {}) {
 function conv() { const el = document.getElementById('conv'); if (!el || !sheetCtx) return; const f = document.getElementById('sheet');
   const a = f.elements.amount || f.elements.est_price, c = f.elements.currency; if (!a || !c || c.value === 'TWD' || !a.value) { el.innerHTML = ''; return; }
   const r = rate(sheetCtx.trip, c.value); el.innerHTML = r ? `${ic('exchange')}約 ${money(+a.value * r)}（1 ${esc(c.value)} = ${r}）` : `${ic('exchange')}這個幣別還沒設定匯率`; }
+/* ---------- one-tap planning: saved places not yet in the plan -> draft ---------- */
+const AUTO_PREF = { food: ['noon', 'evening'], cafe: ['afternoon', 'noon'], sight: ['morning', 'afternoon'], shopping: ['afternoon', 'evening'] };
+const AUTO_CAP = { morning: 1, noon: 1, afternoon: 2, evening: 1 };
+const SLOTS = Object.keys(E.slot);
+async function autoPlan(t) {
+  const ds = tripDays(t), items = await repo.list('plan_items', { trip_id: t.id }), places = await repo.list('places', { trip_id: t.id });
+  const pById = Object.fromEntries(places.map(p => [p.id, p])); const used = new Set(items.map(i => i.place_id).filter(Boolean));
+  const cand = places.filter(p => !used.has(p.id) && p.status !== 'visited' && AUTO_PREF[p.type]).sort((a, b) => (+b.rating || 0) - (+a.rating || 0));
+  const free = {}, areas = {}, load = {};
+  for (const [di, d] of ds.entries()) { const r = items.filter(i => i.date === d); load[d] = r.length; areas[d] = new Set(r.map(i => pById[i.place_id]?.area).filter(Boolean));
+    const tr = r.filter(i => i.type === 'transport').map(i => SLOTS.indexOf(i.slot));
+    for (const [si, sl] of SLOTS.entries()) { let c = AUTO_CAP[sl] - r.filter(i => i.slot === sl).length;
+      if (tr.length && di === 0 && si <= Math.max(...tr)) c = 0; if (tr.length && di === ds.length - 1 && si >= Math.min(...tr)) c = 0;
+      free[d + '|' + sl] = Math.max(0, c); } }
+  const out = [], left = [];
+  for (const p of cand) { let best = null;
+    for (const [di, d] of ds.entries()) for (const [pi, sl] of AUTO_PREF[p.type].entries()) { if (!free[d + '|' + sl]) continue;
+      const sc = (p.area && areas[d].has(p.area) ? 3 : 0) + (pi === 0 ? 2 : 1) - load[d] * 0.3 - di * 0.01; if (!best || sc > best.sc) best = { d, sl, sc }; }
+    if (!best) { left.push(p); continue; }
+    free[best.d + '|' + best.sl]--; load[best.d]++; const near = p.area && areas[best.d].has(p.area); if (p.area) areas[best.d].add(p.area);
+    out.push({ p, date: best.d, slot: best.sl, why: near ? `和當天其他行程同在${p.area}` : (p.area ? `${p.area}，這天還有空檔` : '這天還有空檔') }); }
+  out.sort((a, b) => a.date.localeCompare(b.date) || SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot));
+  return { out, left, n: cand.length };
+}
+async function openAuto() {
+  const t = await trip(); const r = await autoPlan(t); const s = document.getElementById('sheet');
+  sheetCtx = { table: 'autoplan', trip: t, plan: r.out };
+  s.innerHTML = `<div class="grab"></div><div class="row between"><h2 style="font-size:20px;line-height:28px">一鍵排程</h2><button type="button" class="cap" data-act="close" style="min-height:44px">取消</button></div>
+   ${r.out.length ? `<div class="cap">把收藏裡還沒排進行程的 ${r.n} 個地點，依區域和時段排進空檔。勾選要的再加入。</div>
+   ${r.out.map((x, i) => `<label class="pp" style="cursor:pointer"><input type="checkbox" name="pick" value="${i}" checked style="width:20px;height:20px;accent-color:var(--accent)"><span class="t"><b>${esc(x.p.name)}</b><span class="cap">${md(x.date)} ${WK[parseD(x.date).getDay()]} ${L('slot', x.slot)} · ${esc(x.why)}</span></span></label>`).join('')}
+   ${r.left.length ? `<div class="cap">排不下：${r.left.map(p => esc(p.name)).join('、')}，每個時段都滿了。</div>` : ''}
+   <button class="btn primary" type="submit">加入行程</button>`
+   : `<div class="empty">${r.n ? '行程的空檔都排滿了，先刪掉或移動一些再試' : '收藏的地點都已經排進行程了，新增收藏後再試'}</div>`}`;
+  document.getElementById('sheetWrap').classList.add('open'); s.scrollTop = 0;
+}
+async function applyAuto(form) {
+  const { plan, trip: t } = sheetCtx; const picks = [...form.querySelectorAll('input[name=pick]:checked')].map(x => plan[+x.value]);
+  if (!picks.length) return toast('沒有勾選任何一項');
+  const items = await repo.list('plan_items', { trip_id: t.id }); const ids = [];
+  for (const x of picks) { const ord = items.filter(i => i.date === x.date && i.slot === x.slot).length + ids.filter(o => o.k === x.date + x.slot).length;
+    const r = await repo.put('plan_items', { trip_id: t.id, date: x.date, slot: x.slot, type: x.p.type === 'cafe' ? 'food' : x.p.type, title: x.p.name, place_id: x.p.id, ord, done: false });
+    ids.push({ id: r.id, k: x.date + x.slot }); }
+  state.lastBatch = ids.map(o => o.id); state.day = picks[0].date; closeSheet(); toast(`已加入 ${picks.length} 項行程`); location.hash = 'plan'; render();
+}
 const closeSheet = () => { document.getElementById('sheetWrap').classList.remove('open'); sheetCtx = null; };
 /* 區域、哪裡買：列出輸入過的值，也可以自己打新的 */
 async function suggestions(t) {
@@ -708,7 +753,7 @@ sheetEl.addEventListener('click', e => {
 });
 
 document.getElementById('sheet').addEventListener('submit', async e => {
-  e.preventDefault(); const { table, dbt, id, trip: t } = sheetCtx; const F = FORMS[table]; const fd = e.target.elements; const row = id ? { id } : {};
+  e.preventDefault(); if (sheetCtx && sheetCtx.table === 'autoplan') return applyAuto(e.target); const { table, dbt, id, trip: t } = sheetCtx; const F = FORMS[table]; const fd = e.target.elements; const row = id ? { id } : {};
   for (const [k, , type] of F.f) { if (type === 'split') { if (e.target.querySelector(`input[name="${k}"]`)) row[k] = [...e.target.querySelectorAll(`input[name="${k}"]:checked`)].map(x => x.value); continue; }
     const el = fd[k]; if (!el) continue; let v = type === 'bool' ? el.checked : el.value.trim(); if (type === 'number' || k === 'rating') v = v === '' ? null : +v; if (type === 'payee') v = v ? [v] : null; row[k] = v; }
   if (table === 'settle') { row.category = 'settle'; if (!id) row.title = '還款'; if (row.paid_by && row.split_with && row.split_with[0] === row.paid_by) return toast('還錢的人和收錢的人要不一樣'); }
@@ -782,7 +827,8 @@ document.addEventListener('click', async e => {
   if (d.pv) { state.planView = d.pv; return render(); }
   if (d.act === 'close') return closeSheet();
   if (d.act === 'del') { if (b.dataset.sure) { await repo.remove(sheetCtx.dbt || sheetCtx.table, sheetCtx.id); closeSheet(); toast('已刪除'); return render(); } b.dataset.sure = 1; b.textContent = '再按一次確定刪除'; return; }
-  if (d.act === 'ai') return toast('之後這裡會請 Claude 依收藏排出草稿');
+  if (d.act === 'ai') return openAuto();
+  if (d.act === 'aiundo') { const ids = state.lastBatch || []; state.lastBatch = null; for (const id of ids) await repo.remove('plan_items', id); toast(`已復原 ${ids.length} 項`); return render(); }
   if (d.act === 'packreset') { const all = await repo.list('packing_items'); const drop = all.filter(p => !p.essential);
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = `再按一次：刪 ${drop.length} 項、留 ${all.length - drop.length} 項`; return; }
     for (const p of drop) await repo.remove('packing_items', p.id); for (const p of all.filter(p => p.essential)) await repo.put('packing_items', { id: p.id, packed: false }); toast('已重置，必要項目保留'); return render(); }
