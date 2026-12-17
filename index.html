@@ -189,7 +189,7 @@ const starSvg = '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1
    The key below is the public (publishable) key; the data is protected by
    row level security on the server, so only signed-in members see a trip. */
 const SB_URL = 'https://gshfghsnypgvhrmjkdit.supabase.co', SB_KEY = 'sb_publishable_gfs6FbkPI4wvgO2FgkbyJQ_sTIUe7Rm';
-const COLS = ['trips', 'transports', 'places', 'plan_items', 'shop_items', 'expenses', 'journal_entries', 'milestones', 'packing_items'];
+const COLS = ['trips', 'transports', 'places', 'plan_items', 'shop_items', 'expenses', 'journal_entries', 'milestones', 'packing_items', 'plan_requests'];
 const CACHE_KEY = 'tj-sb-cache-v1', OUTBOX_KEY = 'tj-sb-outbox-v1', SET_KEY = 'tj-sb-settings-v1';
 const readLS = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
 const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
@@ -203,7 +203,8 @@ const DBCOL = {
   expenses: [...BASE, 'trip_id', 'title', 'amount', 'currency', 'fx_rate', 'date', 'category', 'pay_method', 'note', 'paid_by', 'split_with'],
   journal_entries: [...BASE, 'trip_id', 'date', 'title', 'mood', 'one_line', 'note'],
   milestones: [...BASE, 'trip_id', 'date', 'title', 'type', 'note'],
-  packing_items: [...BASE, 'category', 'name', 'qty', 'essential', 'packed']
+  packing_items: [...BASE, 'category', 'name', 'qty', 'essential', 'packed'],
+  plan_requests: [...BASE, 'trip_id', 'note', 'days', 'status', 'result_note', 'result_ids', 'done_at']
 };
 const REN = { plan_items: { ord: 'sort_order' }, shop_items: { where: 'where_to_buy' } };
 const toDB = (t, r) => { const o = {}, ren = REN[t] || {};
@@ -250,7 +251,7 @@ const repo = (() => {
   async function fetchPeople(tid) { const { data, error } = await sb.rpc('trip_people', { p_trip: tid }); if (error) throw error; (cache.__people || (cache.__people = {}))[tid] = data || []; }
   async function loadAll() {
     if (!sb || !user) return;
-    try { for (const t of COLS) await fetchTable(t); for (const tr of cache.trips || []) { try { await fetchPeople(tr.id); } catch (e) {} } loaded = true; cache.__uid = user.id; persist(); if (status !== 'live') status = 'live'; notify(); }
+    try { for (const t of COLS) { try { await fetchTable(t); } catch (e) { if (t === 'plan_requests') continue; throw e; } } for (const tr of cache.trips || []) { try { await fetchPeople(tr.id); } catch (e) {} } loaded = true; cache.__uid = user.id; persist(); if (status !== 'live') status = 'live'; notify(); }
     catch (e) { if (!loaded) status = 'slow'; later(); }
   }
   const refetchSoon = t => { if (t === 'trip_members' || t === 'trip_invites') { clearTimeout(refH.pp); refH.pp = setTimeout(async () => { for (const tr of cache.trips || []) { try { await fetchPeople(tr.id); } catch (e) {} } persist(); notify(); }, 250); return; }
@@ -437,6 +438,7 @@ V.plan = async () => {
   const seg = `<div class="seg" role="group" aria-label="檢視方式">${[['day', '單日'], ['3day', '三天']].map(([k, l]) => `<button type="button" data-pv="${k}" aria-pressed="${(three ? '3day' : 'day') === k}">${l}</button>`).join('')}</div>`;
   return `<header class="head"><div><h1>行程</h1><div class="cap">${esc(t.name)} · ${all.length} 個安排 · 長按可拖移</div></div>
    <button type="button" class="btn soft" data-act="ai">${ic('sparkle')}一鍵排程</button></header>
+  ${await reqCards(t)}
   ${state.lastBatch && state.lastBatch.length ? `<div class="row between card" style="padding:8px 16px"><span class="cap">剛剛用一鍵排程加了 ${state.lastBatch.length} 項</span><button type="button" class="btn mini" data-act="aiundo">復原</button></div>` : ''}
   <div class="chips" role="tablist">${ds.map(d => { const x = parseD(d); return `<button type="button" role="tab" class="chip ${win.includes(d) ? 'on' : ''}" data-day="${d}" aria-selected="${win.includes(d)}">${md(d)} ${WK[x.getDay()]}<small>${all.filter(p => p.date === d).length} 項</small></button>`; }).join('')}</div>
   ${three ? `<section class="list"><div class="row between"><h2>第 ${s0 + 1}–${s0 + win.length} 天</h2>${seg}</div><div class="cols">${win.map(d => { const r = all.filter(p => p.date === d); return `<div class="col"><div class="col-h"><b>${md(d)}</b> <span class="cap">${WK[parseD(d).getDay()]}</span></div>${bySlot(r, d, true)}${r.length ? '' : '<div class="cap" style="text-align:center;padding:8px 0">沒有安排</div>'}</div>`; }).join('')}</div></section>`
@@ -697,7 +699,30 @@ async function autoPlan(t) {
   out.sort((a, b) => a.date.localeCompare(b.date) || SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot));
   return { out, left, n: cand.length };
 }
+const seenReq = () => readLS('tj-seen-req', []);
+async function reqCards(t) {
+  const rs = (await repo.list('plan_requests', { trip_id: t.id })).filter(r => r.status === 'pending' || (r.status === 'done' && !seenReq().includes(r.id)));
+  return rs.map(r => r.status === 'pending'
+    ? `<section class="card" style="gap:8px"><div class="row" style="gap:8px">${ic('sparkle')}<b>排程需求已送出</b></div><div class="cap">${r.days && r.days.length ? r.days.map(md).join('、') + ' · ' : ''}${esc(r.note || '沒有特別需求')}</div><div class="cap">回 Claude Duet 跟 Claude 說「排行程」，排好會直接出現在這裡。</div><button type="button" class="btn mini" data-act="reqcancel" data-id="${esc(r.id)}">取消這個需求</button></section>`
+    : `<section class="card" style="gap:8px"><div class="row" style="gap:8px">${ic('sparkle')}<b>Claude 排好了${r.result_ids && r.result_ids.length ? ` ${r.result_ids.length} 項` : ''}</b></div>${r.result_note ? `<div class="cap">${esc(r.result_note)}</div>` : ''}<div class="row" style="gap:8px">${r.result_ids && r.result_ids.length ? `<button type="button" class="btn mini" data-act="requndo" data-id="${esc(r.id)}">復原這次排程</button>` : ''}<button type="button" class="btn mini" data-act="reqseen" data-id="${esc(r.id)}">知道了</button></div></section>`).join('');
+}
 async function openAuto() {
+  const t = await trip(); const ds = tripDays(t); const s = document.getElementById('sheet');
+  sheetCtx = { table: 'planreq', trip: t };
+  s.innerHTML = `<div class="grab"></div><div class="row between"><h2 style="font-size:20px;line-height:28px">一鍵排程</h2><button type="button" class="cap" data-act="close" style="min-height:44px">取消</button></div>
+   <div class="cap">寫下這次想怎麼排，送出後回 Claude Duet 跟 Claude 說「排行程」。Claude 會先給你看草稿，你說好才寫進行程。</div>
+   <div class="field"><span class="lab">排哪幾天（不選＝整趟）</span><div class="who">${ds.map(d => `<label><input type="checkbox" name="rday" value="${d}">${md(d)} ${WK[parseD(d).getDay()]}</label>`).join('')}</div></div>
+   <label class="field"><span class="lab">想怎麼排</span><textarea name="rnote" placeholder="例如：把還沒排的收藏排進去、1/2 想輕鬆一點、海雲台的排同一天"></textarea></label>
+   <button class="btn primary" type="submit">送出給 Claude</button>
+   <button type="button" class="btn" data-act="quick">先用固定規則快速排</button>`;
+  document.getElementById('sheetWrap').classList.add('open'); s.scrollTop = 0;
+}
+async function sendReq(form) {
+  const t = sheetCtx.trip; const days = [...form.querySelectorAll('input[name=rday]:checked')].map(x => x.value); const note = form.elements.rnote.value.trim();
+  await repo.put('plan_requests', { trip_id: t.id, note: note || null, days: days.length ? days : null, status: 'pending' });
+  closeSheet(); toast('已送出，回 Claude Duet 說「排行程」'); location.hash = 'plan'; render();
+}
+async function openQuick() {
   const t = await trip(); const r = await autoPlan(t); const s = document.getElementById('sheet');
   sheetCtx = { table: 'autoplan', trip: t, plan: r.out };
   s.innerHTML = `<div class="grab"></div><div class="row between"><h2 style="font-size:20px;line-height:28px">一鍵排程</h2><button type="button" class="cap" data-act="close" style="min-height:44px">取消</button></div>
@@ -753,7 +778,7 @@ sheetEl.addEventListener('click', e => {
 });
 
 document.getElementById('sheet').addEventListener('submit', async e => {
-  e.preventDefault(); if (sheetCtx && sheetCtx.table === 'autoplan') return applyAuto(e.target); const { table, dbt, id, trip: t } = sheetCtx; const F = FORMS[table]; const fd = e.target.elements; const row = id ? { id } : {};
+  e.preventDefault(); if (sheetCtx && sheetCtx.table === 'autoplan') return applyAuto(e.target); if (sheetCtx && sheetCtx.table === 'planreq') return sendReq(e.target); const { table, dbt, id, trip: t } = sheetCtx; const F = FORMS[table]; const fd = e.target.elements; const row = id ? { id } : {};
   for (const [k, , type] of F.f) { if (type === 'split') { if (e.target.querySelector(`input[name="${k}"]`)) row[k] = [...e.target.querySelectorAll(`input[name="${k}"]:checked`)].map(x => x.value); continue; }
     const el = fd[k]; if (!el) continue; let v = type === 'bool' ? el.checked : el.value.trim(); if (type === 'number' || k === 'rating') v = v === '' ? null : +v; if (type === 'payee') v = v ? [v] : null; row[k] = v; }
   if (table === 'settle') { row.category = 'settle'; if (!id) row.title = '還款'; if (row.paid_by && row.split_with && row.split_with[0] === row.paid_by) return toast('還錢的人和收錢的人要不一樣'); }
@@ -828,6 +853,11 @@ document.addEventListener('click', async e => {
   if (d.act === 'close') return closeSheet();
   if (d.act === 'del') { if (b.dataset.sure) { await repo.remove(sheetCtx.dbt || sheetCtx.table, sheetCtx.id); closeSheet(); toast('已刪除'); return render(); } b.dataset.sure = 1; b.textContent = '再按一次確定刪除'; return; }
   if (d.act === 'ai') return openAuto();
+  if (d.act === 'quick') return openQuick();
+  if (d.act === 'reqcancel') { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '再按一次確定取消'; return; } await repo.put('plan_requests', { id: d.id, status: 'cancelled' }); toast('已取消'); return render(); }
+  if (d.act === 'reqseen') { writeLS('tj-seen-req', [...seenReq(), d.id].slice(-50)); return render(); }
+  if (d.act === 'requndo') { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '再按一次確定復原'; return; } const r = await repo.get('plan_requests', d.id); const ids = (r && r.result_ids) || [];
+    for (const id of ids) if (await repo.get('plan_items', id)) await repo.remove('plan_items', id); await repo.put('plan_requests', { id: d.id, status: 'cancelled', result_note: ((r && r.result_note) || '') + '（已復原）' }); toast(`已復原 ${ids.length} 項`); return render(); }
   if (d.act === 'aiundo') { const ids = state.lastBatch || []; state.lastBatch = null; for (const id of ids) await repo.remove('plan_items', id); toast(`已復原 ${ids.length} 項`); return render(); }
   if (d.act === 'packreset') { const all = await repo.list('packing_items'); const drop = all.filter(p => !p.essential);
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = `再按一次：刪 ${drop.length} 項、留 ${all.length - drop.length} 項`; return; }
