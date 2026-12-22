@@ -665,7 +665,7 @@ async function openSheet(table, id, preset = {}) {
   if (table === 'places' || table === 'shop_items') Object.assign(sheetCtx.sug, await suggestions(t));
   const F = FORMS[table]; const s = document.getElementById('sheet');
   s.innerHTML = `<div class="grab"></div><div class="row between"><h2 style="font-size:20px;line-height:28px">${id ? '編輯' : '新增'}${F.label}</h2><button type="button" class="cap" data-act="close" style="min-height:44px">取消</button></div>
-   ${!id ? `<div class="quick" role="group" aria-label="要新增哪一種">${QUICK.map(k => `<button type="button" class="chip ${k === table ? 'on' : ''}" data-switch="${k}">${FORMS[k].label}</button>`).join('')}</div>` : ''}
+   ${!id && QUICK.includes(table) ? `<div class="quick" role="group" aria-label="要新增哪一種">${QUICK.map(k => `<button type="button" class="chip ${k === table ? 'on' : ''}" data-switch="${k}">${FORMS[k].label}</button>`).join('')}</div>` : ''}
    ${layout(F.f, row)}<div id="conv" class="cap row" style="gap:6px;color:var(--sage)"></div>
    <button class="btn primary" type="submit">儲存</button>${id && table !== 'trips' ? `<button type="button" class="btn danger" data-act="del">刪除這筆</button>` : ''}`;
   document.getElementById('sheetWrap').classList.add('open'); conv();
