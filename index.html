@@ -343,7 +343,7 @@ const FORMS = {
   shop_items: { label: '購物', f: [['title', '品項', 'text', 1], ['category', '分類', 'select:shopCat', 0, 'half'], ['for_whom', '幫誰買', 'text', 0, 'half'], ['where', '哪裡買', 'text'], ['place_id', '連結收藏', 'place'], ['est_price', '預估價格', 'number', 0, 'half'], ['currency', '幣別', 'select:currency', 0, 'half'], ['note', '備註', 'textarea']] },
   journal_entries: { label: '日誌', f: [['title', '標題', 'text', 1], ['date', '日期', 'date', 0, 'half'], ['mood', '心情', 'select:mood', 0, 'half'], ['one_line', '一句話', 'text'], ['note', '備註', 'textarea']] },
   transports: { label: '交通', f: [['code', '班次', 'text', 1, 'half'], ['mode', '類型', 'select:mode', 0, 'half'], ['origin', '出發地', 'text', 0, 'half'], ['destination', '目的地', 'text', 0, 'half'], ['depart_at', '出發時間', 'datetime-local'], ['arrive_at', '抵達時間', 'datetime-local'], ['terminal', '航廈／月台', 'text', 0, 'half'], ['seat', '座位／車廂', 'text', 0, 'half'], ['note', '備註', 'textarea']] },
-  packing_items: { label: '行李', f: [['name', '名稱', 'text', 1], ['category', '分類', 'text', 0, 'half'], ['qty', '數量', 'number', 0, 'half'], ['essential', '必要（重置後保留）', 'bool']], global: true },
+  packing_items: { label: '行李', f: [['name', '名稱', 'text', 1], ['category', '分類', 'catchips'], ['qty', '數量', 'number', 0], ['essential', '必要（重置後保留）', 'bool']], global: true },
   milestones: { label: '回顧', f: [['title', '標題', 'text', 1], ['date', '日期', 'date', 0, 'half'], ['type', '類型', 'select:msType', 0, 'half'], ['note', '備註', 'textarea']] },
   trips: { label: '旅程', f: [['name', '旅程名稱', 'text', 1], ['destination', '目的地', 'text'], ['start_date', '出發日', 'date', 1, 'half'], ['end_date', '回程日', 'date', 1, 'half'], ['companions', '同行', 'text', 0, 'half'], ['local_currency', '當地幣別', 'select:currency', 0, 'half'], ['budget_twd', '預算（台幣）', 'number', 0, 'half'], ['fx_rate', '1 單位當地幣 = 台幣', 'number', 0, 'half']], global: true }
 };
@@ -641,6 +641,9 @@ function fieldHtml([k, label, type, req], v) {
     if (type === 'split') { const set = new Set(Array.isArray(val) ? val : []); return `<div class="field"><span class="lab">${label}</span><div class="who">${pp.map(p => `<label><input type="checkbox" name="${k}" value="${esc(p.email)}" ${set.has(p.email) ? 'checked' : ''}>${esc(dn(sheetCtx.trip, p.email))}</label>`).join('')}</div><span class="cap">都不勾＝不分帳</span></div>`; }
     const cur = type === 'payee' ? (Array.isArray(val) ? val[0] : val) : val;
     return `<label class="field"><span class="lab">${label}</span><select id="${id}" name="${k}">${pp.map(p => `<option value="${esc(p.email)}" ${cur === p.email ? 'selected' : ''}>${esc(dn(sheetCtx.trip, p.email))}</option>`).join('')}</select></label>`; }
+  if (type === 'catchips') { const base = ['衣物', '盥洗保養', '電子用品', '證件文件', '錢與卡片', '藥品', '其他']; const cats = [...new Set([...base, ...(sheetCtx.sugg?.[k] || [])])];
+    if (val && !cats.includes(val)) cats.push(val);
+    return `<div class="field"><span class="lab">${label}</span><div class="chips wrap" role="radiogroup" aria-label="${label}">${cats.map(c => `<button type="button" role="radio" class="chip ${val === c ? 'on' : ''}" data-pick="${k}" data-v="${esc(c)}" aria-checked="${val === c}">${esc(c)}</button>`).join('')}<button type="button" class="chip" data-act="newcat" aria-label="新增分類">＋新分類</button></div><input type="hidden" id="${id}" name="${k}" value="${esc(val)}"><input id="${id}_new" type="text" placeholder="輸入新分類" autocomplete="off" hidden data-newcat="${k}"></div>`; }
   if (type === 'textarea') return `<label class="field"><span class="lab">${label}</span><textarea id="${id}" name="${k}">${esc(val)}</textarea></label>`;
   if (type === 'bool') return `<label class="row" style="min-height:44px"><input type="checkbox" id="${id}" name="${k}" ${val ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--accent)"><span>${label}</span></label>`;
   const sg = type === 'text' && sheetCtx?.sugg?.[k];
@@ -791,7 +794,10 @@ document.getElementById('sheet').addEventListener('submit', async e => {
   if (!id && table === 'plan_items') state.day = row.date;
   render();
 });
-document.getElementById('sheet').addEventListener('input', conv);
+document.getElementById('sheet').addEventListener('input', e => { const nc = e.target.closest && e.target.closest('[data-newcat]'); if (nc) e.currentTarget.elements[nc.dataset.newcat].value = nc.value.trim(); conv(); });
+/* keep the sheet above the on-screen keyboard (iOS) */
+if (window.visualViewport) { const vv = visualViewport; const fit = () => { const kb = Math.max(0, innerHeight - vv.height - vv.offsetTop); const sh = document.getElementById('sheet'); sh.style.bottom = kb ? kb + 'px' : ''; sh.style.maxHeight = kb ? (vv.height - 8) + 'px' : ''; const a = document.activeElement; if (kb && a && sh.contains(a)) a.scrollIntoView({ block: 'nearest' }); };
+  vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
 document.getElementById('scrim').addEventListener('click', closeSheet);
 addEventListener('keydown', e => { if (e.key === 'Escape' && sheetCtx) closeSheet(); });
 
@@ -835,7 +841,8 @@ document.addEventListener('click', async e => {
   if (['login', 'verify', 'logout', 'invite', 'pwlogin', 'pwmode', 'setpw', 'nick', 'rmp'].includes(d.act)) return authAct(d.act, b);
   if (d.settle) { const [a, c, v] = d.settle.split('|'); return openSheet('settle', null, { paid_by: a, split_with: [c], amount: +v, currency: 'TWD' }); }
   if (b.id === 'fab') { const map = { plan: 'plan_items', places: 'places', spend: 'expenses', packing: 'packing_items', shop: 'shop_items', transport: 'transports', journal: 'journal_entries', memories: 'milestones' }; return openSheet(map[state.tab] || 'expenses'); }
-  if (d.pick) { const f = document.getElementById('sheet'); f.elements[d.pick].value = d.v; b.parentElement.querySelectorAll('.chip').forEach(c => { const on = c === b; c.classList.toggle('on', on); c.setAttribute('aria-checked', on); }); return; }
+  if (d.act === 'newcat') { const f = document.getElementById('sheet'); const nc = f.querySelector('[data-newcat]'); f.elements[nc.dataset.newcat].value = ''; b.parentElement.querySelectorAll('.chip').forEach(c => { const on = c === b; c.classList.toggle('on', on); if (c.getAttribute('role')) c.setAttribute('aria-checked', false); }); nc.hidden = false; nc.focus(); return; }
+  if (d.pick) { const f = document.getElementById('sheet'); f.elements[d.pick].value = d.v; const nc = f.querySelector(`[data-newcat="${d.pick}"]`); if (nc) { nc.hidden = true; nc.value = ''; } b.parentElement.querySelectorAll('.chip').forEach(c => { const on = c === b; c.classList.toggle('on', on); c.setAttribute('aria-checked', on); }); return; }
   if (d.switch) return openSheet(d.switch);
   if (d.toggle) { const [t, id, k] = d.toggle.split(':'); const r = await repo.get(t, id); if (!r) return;
     await repo.put(t, { id, [k]: k === 'status' ? (r.status === 'visited' ? 'want' : 'visited') : !r[k] }); if (infoId) openInfo(infoId); return render(); }
