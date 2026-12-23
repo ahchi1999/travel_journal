@@ -1,5 +1,5 @@
 // 旅行手帳：離線時也能打開。資料本身由頁面存在這台裝置，這裡只存畫面檔案。
-const CACHE = 'tj-shell-v3';
+const CACHE = 'tj-shell-v4';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-180.png',
   './vendor/supabase-2.121.0.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
