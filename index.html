@@ -8,6 +8,7 @@
 <script>try{var th=localStorage.getItem('tj-theme');if(th==='light'||th==='dark')document.documentElement.dataset.theme=th}catch(e){}</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="app-version" content="6">
 <title>旅行手帳</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -194,7 +195,7 @@ h2{letter-spacing:.01em}
 .chip.on{box-shadow:0 4px 12px -4px light-dark(#2e2a2866,#0008)}
 .btn{transition:transform .1s ease,background .15s}.btn:active{transform:scale(.98)}
 .btn.primary{box-shadow:0 6px 16px -8px light-dark(#a8545e99,#0009)}
-nav.tabbar{background:color-mix(in srgb,var(--surface) 84%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);border-top:.5px solid var(--line)}
+nav.tabbar{background:color-mix(in srgb,var(--surface) 95%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);border-top:.5px solid var(--line)}
 .tab svg.i{box-sizing:content-box;padding:3px 14px;border-radius:999px;transition:background .15s}
 .tab[aria-current=page] svg.i{background:var(--accent-soft)}
 .fab{width:58px;height:58px;box-shadow:var(--float),inset 0 1px 0 #ffffff33}
@@ -966,7 +967,21 @@ addEventListener('keydown', e => { if (e.key !== 'Enter') return; const id = e.t
   if (id === 'loginEmail') { e.preventDefault(); authAct(login.pw ? 'pwlogin' : 'login'); } else if (id === 'loginPw') { e.preventDefault(); authAct('pwlogin'); } });
 render();
 }
-if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+/* 有新版就自己換：等表單和資訊卡關掉、沒有在打字才重新整理。app-version 和 sw.js 的快取版本要一起加 1 */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  const VER = d => +((d.match(/name="app-version" content="(\d+)"/) || [])[1] || 0), mine = +document.querySelector('meta[name=app-version]').content;
+  let swapT = null;
+  const swap = async () => { try {
+    let v = 0; for (const k of await caches.keys()) { const r = await (await caches.open(k)).match('./'); if (r) v = Math.max(v, VER(await r.text())); }
+    if (v <= mine || sessionStorage.getItem('tj-swap') === String(v) || swapT) return;
+    swapT = setInterval(() => { const a = document.activeElement; if (document.querySelector('#sheetWrap.open,#infoWrap.open') || (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))) return;
+      clearInterval(swapT); sessionStorage.setItem('tj-swap', v); location.reload(); }, 800);
+  } catch (e) {} };
+  navigator.serviceWorker.addEventListener('controllerchange', swap);
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(g => {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) g.update().catch(() => {}); });
+  }).catch(() => {}));
+}
 </script>
 </body>
 </html>
