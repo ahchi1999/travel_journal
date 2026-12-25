@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#FAF7F3">
+<meta name="theme-color" content="#FAF7F3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1C1817" media="(prefers-color-scheme: dark)">
+<script>try{var th=localStorage.getItem('tj-theme');if(th==='light'||th==='dark')document.documentElement.dataset.theme=th}catch(e){}</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>旅行手帳</title>
@@ -166,6 +168,48 @@ nav.tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100
 .flight{display:flex;align-items:center;gap:12px;border-top:1px solid light-dark(#e8d6bf,#4a3f33);padding-top:12px}
 .flight .ico{background:var(--surface);color:var(--accent);border-radius:50%}
 @media (prefers-reduced-motion:reduce){.sheet,.toast{transition:none}}
+/* ---- 質感 (12/25) ---- */
+:root{--shadow:0 0 0 1px light-dark(#2e2a280a,#ffffff0d),0 1px 2px light-dark(#2e2a280d,#0005),0 10px 24px -14px light-dark(#5a3a3033,#0008);
+--float:0 10px 24px -6px light-dark(#a8545e66,#0009),0 2px 6px light-dark(#a8545e33,#0006)}
+body{font-feature-settings:"palt" 1;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+h1{font-size:30px;line-height:38px;letter-spacing:-.01em}
+h2{letter-spacing:.01em}
+.lab{letter-spacing:.06em}
+.app{gap:20px}
+.card{border-radius:22px}
+.card.sand{background:linear-gradient(155deg,light-dark(#F6E9D8,#3D332A) 0%,light-dark(#F1DFCA,#352C24) 100%);position:relative;overflow:hidden}
+.card.sand::after{content:'';position:absolute;right:-40px;top:-40px;width:140px;height:140px;border-radius:50%;background:light-dark(#ffffff59,#ffffff0a);pointer-events:none}
+.flight{border-top:1.5px dashed light-dark(#dcc3a4,#5a4c3e)}
+.flight .ico{box-shadow:0 2px 8px light-dark(#a8545e26,#0006)}
+.plan-row{border-radius:18px;padding:13px 14px;transition:transform .12s ease}
+.plan-row:active{transform:scale(.985)}
+.plan-row .badge{border-radius:12px}
+.badge[data-type=sight]{background:var(--sage-soft);color:var(--sage)}
+.badge[data-type=transport]{background:light-dark(#E8ECF3,#2A3140);color:light-dark(#4A5A78,#A9B8D6)}
+.badge[data-type=shopping]{background:light-dark(#F4E7D6,#3A3127);color:light-dark(#9A6B3A,#E0B887)}
+.badge[data-type=stay]{background:light-dark(#EFE8F3,#352C3A);color:light-dark(#76608A,#C7B3D9)}
+.badge[data-type=other]{background:var(--surface-2);color:var(--ink-2)}
+.slot{color:var(--ink-2);font-size:13px;font-weight:500;letter-spacing:.04em}
+.chip{transition:background .15s,color .15s,border-color .15s}
+.chip.on{box-shadow:0 4px 12px -4px light-dark(#2e2a2866,#0008)}
+.btn{transition:transform .1s ease,background .15s}.btn:active{transform:scale(.98)}
+.btn.primary{box-shadow:0 6px 16px -8px light-dark(#a8545e99,#0009)}
+nav.tabbar{background:color-mix(in srgb,var(--surface) 84%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);border-top:.5px solid var(--line)}
+.tab svg.i{box-sizing:content-box;padding:3px 14px;border-radius:999px;transition:background .15s}
+.tab[aria-current=page] svg.i{background:var(--accent-soft)}
+.fab{width:58px;height:58px;box-shadow:var(--float),inset 0 1px 0 #ffffff33}
+.fab:active{transform:scale(.96)}
+.sheet{border-radius:28px 28px 0 0;box-shadow:0 -8px 32px -12px light-dark(#2e2a2833,#000a)}
+.scrim{background:light-dark(#2a1f1a59,#0009);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+.field input,.field select,.field textarea{border-radius:14px;transition:border-color .15s,background .15s}
+.field input:focus,.field select:focus,.field textarea:focus{background:var(--surface)}
+.seg{padding:4px}.seg button{transition:background .15s,color .15s}
+.lr{padding:12px 0}
+.empty{border:1.5px dashed var(--line);border-radius:22px;background:transparent}
+.proto{opacity:.8}
+@media (prefers-reduced-motion:reduce){.plan-row,.btn,.chip,.fab{transition:none}}
+.field .who label{min-height:44px;padding:6px 14px 6px 10px;white-space:nowrap}
+.field .who input[type=checkbox]{width:20px;height:20px;min-height:0;padding:0;margin:0;flex:none;display:inline-block;-webkit-appearance:auto;appearance:auto;background:none;border:0}
 </style>
 </head>
 <body>
@@ -383,7 +427,7 @@ function drawTabs() {
 
 /* ---------- shared pieces ---------- */
 const planRow = (p) => `<div class="plan-row ${p.done ? 'done' : ''}" data-id="${esc(p.id)}">
-  <span class="badge">${ic(I('planType', p.type))}</span>
+  <span class="badge" data-type="${esc(p.type || 'other')}">${ic(I('planType', p.type))}</span>
   <button type="button" class="t" data-info="${esc(p.id)}" aria-haspopup="dialog"><b>${esc(p.title)}</b><span class="cap">${esc(p.note || L('planType', p.type))}</span></button>
   <button type="button" class="check" data-toggle="plan_items:${esc(p.id)}:done" aria-label="完成 ${esc(p.title)}" aria-pressed="${!!p.done}"><span>${ic('check')}</span></button></div>`;
 const sortPlans = l => l.map((p, i) => [p, i]).sort((a, b) => (a[0].ord ?? a[1]) - (b[0].ord ?? b[1])).map(x => x[0]);
@@ -426,8 +470,7 @@ V.today = async () => {
   <section class="list"><div class="row between"><h2>今天支出 · ${mdw(today)}</h2><a href="#spend" class="lab" style="color:var(--accent)">看記帳</a></div>
    <div class="card" style="padding:4px 16px;gap:0"><div class="lr"><span class="t"><span class="cap">已花費（換算台幣）</span></span><span class="num">${money(spent)}</span></div>
    ${exps.map(e => `<button type="button" class="lr" data-edit="expenses:${esc(e.id)}"><span class="ico">${ic(I('spendCat', e.category, 'dots'))}</span><span class="t"><b>${esc(e.title)}</b><span class="cap">${L('spendCat', e.category)} · ${L('pay', e.pay_method)}</span></span>
-   <span class="amt"><b style="font-weight:500">${money(e.amount, e.currency)}</b>${e.currency !== 'TWD' ? `<span class="cap">≈ ${money(twd(t, e.amount, e.currency))}</span>` : ''}</span></button>`).join('') || '<div class="cap" style="padding:4px 0 12px">今天還沒有支出，點右下角記一筆</div>'}</div></section>
-  <p class="proto">資料存在這個頁面的雲端資料庫，原本的旅行手帳沒有被改動。</p>`;
+   <span class="amt"><b style="font-weight:500">${money(e.amount, e.currency)}</b>${e.currency !== 'TWD' ? `<span class="cap">≈ ${money(twd(t, e.amount, e.currency))}</span>` : ''}</span></button>`).join('') || '<div class="cap" style="padding:4px 0 12px">今天還沒有支出，點右下角記一筆</div>'}</div></section>`;
 };
 
 V.plan = async () => {
@@ -535,9 +578,10 @@ V.journal = () => simpleList('journal_entries', '旅行日誌', '出發後每天
 V.memories = () => simpleList('milestones', '旅程回顧', '記下第一次、最好吃的一餐、意外的小插曲');
 V.settings = async () => { const t = await trip(); return `${back}<header><h1>旅程設定</h1></header>
   <section class="card"><h2>${esc(t.name)}</h2><div class="cap">${esc(t.destination)} · ${md(t.start_date)}–${md(t.end_date)}</div>
-  <div class="grid2"><div><div class="lab">預算</div><div class="num">${t.budget_twd ? money(t.budget_twd) : '未設定'}</div></div><div><div class="lab">匯率</div><div class="num">1 ${esc(t.local_currency)} = ${rate(t, t.local_currency)}</div></div></div>
+  <div class="grid2"><div><div class="lab">預算</div><div class="num">${t.budget_twd ? money(t.budget_twd) : '未設定'}</div></div><div><div class="lab">匯率</div><div class="num" style="font-size:18px;line-height:28px">1 ${esc(t.local_currency)} = ${rate(t, t.local_currency)}</div></div></div>
   <button type="button" class="btn" data-edit="trips:${esc(t.id)}">${ic('pencil')}編輯旅程</button></section>
-  ${accountCard(t)}`; };
+  ${accountCard(t)}
+  <section class="card"><h2>外觀</h2><div class="seg" role="group" aria-label="外觀" style="align-self:flex-start">${[['auto', '跟著手機'], ['light', '淺色'], ['dark', '深色']].map(([k, l]) => `<button type="button" data-act="theme" data-v="${k}" aria-pressed="${(localStorage.getItem('tj-theme') || 'auto') === k}">${l}</button>`).join('')}</div></section>`; };
 
 
 /* ---------- sign in ---------- */
@@ -868,6 +912,8 @@ document.addEventListener('click', async e => {
   if (d.act === 'requndo') { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '再按一次確定復原'; return; } const r = await repo.get('plan_requests', d.id); const ids = (r && r.result_ids) || [];
     for (const id of ids) if (await repo.get('plan_items', id)) await repo.remove('plan_items', id); await repo.put('plan_requests', { id: d.id, status: 'cancelled', result_note: ((r && r.result_note) || '') + '（已復原）' }); toast(`已復原 ${ids.length} 項`); return render(); }
   if (d.act === 'aiundo') { const ids = state.lastBatch || []; state.lastBatch = null; for (const id of ids) await repo.remove('plan_items', id); toast(`已復原 ${ids.length} 項`); return render(); }
+  if (d.act === 'theme') { const v = d.v; if (v === 'auto') { localStorage.removeItem('tj-theme'); delete document.documentElement.dataset.theme; } else { localStorage.setItem('tj-theme', v); document.documentElement.dataset.theme = v; }
+    b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); return; }
   if (d.act === 'packreset') { const all = await repo.list('packing_items'); const drop = all.filter(p => !p.essential);
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = `再按一次：刪 ${drop.length} 項、留 ${all.length - drop.length} 項`; return; }
     for (const p of drop) await repo.remove('packing_items', p.id); for (const p of all.filter(p => p.essential)) await repo.put('packing_items', { id: p.id, packed: false }); toast('已重置，必要項目保留'); return render(); }
