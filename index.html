@@ -8,7 +8,7 @@
 <script>try{var th=localStorage.getItem('tj-theme');if(th==='light'||th==='dark')document.documentElement.dataset.theme=th}catch(e){}</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="app-version" content="6">
+<meta name="app-version" content="7">
 <title>旅行手帳</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -71,7 +71,7 @@ body.dragging{-webkit-user-select:none;user-select:none;cursor:grabbing}
 .seg{display:flex;gap:2px;background:var(--surface-2);border-radius:var(--r-pill);padding:3px;flex:none}
 .seg button{min-height:36px;padding:4px 12px;border-radius:var(--r-pill);font-size:13px;font-weight:500;color:var(--ink-2)}
 .seg button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
-.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 -12px}
+.cols{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:6px;margin:0 -12px}
 .col{display:flex;flex-direction:column;gap:8px;background:var(--surface-2);border-radius:var(--r-md);padding:8px 5px 10px}
 .col-h{text-align:center;font-size:14px}
 .cols .slotgrp{gap:6px}
@@ -209,6 +209,54 @@ nav.tabbar{background:color-mix(in srgb,var(--surface) 95%,transparent);-webkit-
 .empty{border:1.5px dashed var(--line);border-radius:22px;background:transparent}
 .proto{opacity:.8}
 @media (prefers-reduced-motion:reduce){.plan-row,.btn,.chip,.fab{transition:none}}
+.brand,.side-sep,.tab.side{display:none}
+/* ---- 電腦版（寬 960 以上）---- */
+@media (min-width:960px){
+ body{--side:232px}
+ .app{max-width:none;margin:0;padding:44px 56px 72px calc(var(--side) + 56px);gap:22px}
+ .app>*{width:100%;max-width:1040px}
+ body:not([data-tab=today]):not([data-tab=plan]):not([data-tab=places]):not([data-tab=packing]):not([data-tab=login]) .app>*{max-width:760px}
+ nav.tabbar{left:0;top:0;bottom:0;transform:none;width:var(--side);max-width:none;display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:28px 14px;border-top:0;border-right:1px solid var(--line);background:var(--surface);overflow-y:auto}
+ .brand{display:block;font-size:19px;font-weight:700;padding:0 12px 22px;letter-spacing:.02em}
+ .side-sep{display:block;height:1px;background:var(--line);margin:12px 12px}
+ .tab{flex-direction:row;justify-content:flex-start;gap:12px;min-height:42px;padding:0 12px;border-radius:12px;font-size:15px;color:var(--ink)}
+ .tab.side{display:flex;font-size:14px;color:var(--ink-2)}
+ .tab.more-tab{display:none}
+ .tab svg.i{padding:0;background:none!important}
+ .tab:hover{background:var(--surface-2)}
+ .tab[aria-current=page]{background:var(--accent-soft);color:var(--accent)}
+ .back{display:none}
+ .fab{right:48px;bottom:40px}
+ .toast{bottom:40px;left:calc(50% + var(--side) / 2)}
+ .sync{margin-left:calc(var(--side) + 56px);max-width:760px}
+ .sheet{top:50%;bottom:auto!important;transform:translate(-50%,-46%);opacity:0;max-width:560px;max-height:88vh!important;border-radius:24px;padding:22px 28px 28px;transition:transform .2s ease,opacity .2s ease,visibility 0s .2s}
+ .open .sheet{transform:translate(-50%,-50%);opacity:1;transition:transform .2s ease,opacity .2s ease,visibility 0s}
+ .sheet .grab{display:none}
+ .chips{margin:0;padding:0;flex-wrap:wrap;overflow:visible}
+ /* 今天：左右兩欄 */
+ body[data-tab=today] .app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"head head" "chips chips" "hero plans" "stats plans" "spend plans" ". plans";grid-template-rows:auto auto auto auto auto 1fr;align-items:start;column-gap:28px;max-width:calc(var(--side) + 56px + 1040px + 56px)}
+ body[data-tab=today] .app>*{max-width:none}
+ .t-head{grid-area:head}.t-chips{grid-area:chips}.t-hero{grid-area:hero}.t-plans{grid-area:plans}.t-stats{grid-area:stats}.t-spend{grid-area:spend}
+ /* 收藏、行李：多欄 */
+ .place-grid{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));align-items:start}
+ .place-card .row.between{flex-wrap:wrap;row-gap:8px}
+ .tag{white-space:nowrap}
+ body[data-tab=packing] .app{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;column-gap:18px;max-width:calc(var(--side) + 56px + 1040px + 56px)}
+ body[data-tab=packing] .app>*{max-width:none;grid-column:1/-1}
+ body[data-tab=packing] .app>.pk-cat{grid-column:auto}
+ /* 行程：全部天數並排 */
+ .cols{margin:0;gap:10px}
+ .col{padding:10px 8px 12px}
+ /* 登入畫面置中 */
+ body[data-tab=login] .app{padding:12vh 24px 64px;margin:0 auto;max-width:460px}
+ /* 滑鼠 */
+ .plan-row,.place-card,.lr,.chip,.btn{cursor:pointer}
+ .plan-row:hover,.place-card:hover{box-shadow:0 0 0 1px var(--line),0 12px 28px -14px light-dark(#5a3a3040,#000a)}
+ .lr:hover{background:color-mix(in srgb,var(--surface-2) 60%,transparent)}
+ .chip:not(.on):hover{background:var(--surface-2)}
+ .btn:hover{filter:brightness(.97)}
+ .plan-row:active{transform:none}
+}
 .field .who label{min-height:44px;padding:6px 14px 6px 10px;white-space:nowrap}
 .field .who input[type=checkbox]{width:20px;height:20px;min-height:0;padding:0;margin:0;flex:none;display:inline-block;-webkit-appearance:auto;appearance:auto;background:none;border:0}
 </style>
@@ -414,7 +462,8 @@ const money = (n, cur = 'TWD') => (cur === 'TWD' ? 'NT$ ' : cur === 'KRW' ? '₩
 const toast = msg => { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2200); };
 const $view = document.getElementById('view');
 
-let state = { tab: 'today', day: null, placeFilter: 'all', placeArea: 'all', planView: 'day' };
+const WIDE = () => !!(window.matchMedia && matchMedia('(min-width: 960px)').matches);
+let state = { tab: 'today', day: null, placeFilter: 'all', placeArea: 'all', planView: WIDE() ? 'all' : 'day' };
 const trip = async () => (await repo.get('trips', repo.settings.trip_id)) || (await repo.list('trips')).sort((a, b) => (a.start_date || '').localeCompare(b.start_date || ''))[0] || null;
 const NOTRIP = () => ({ id: null, fx: {}, local_currency: 'KRW', start_date: ymd(new Date()) });
 
@@ -423,7 +472,8 @@ const TABS = [['today', '今天', 'home'], ['plan', '行程', 'map'], ['places',
 const SUB = { packing: 'more', shop: 'more', transport: 'more', journal: 'more', memories: 'more', settings: 'more' };
 function drawTabs() {
   const active = SUB[state.tab] || state.tab;
-  document.getElementById('tabs').innerHTML = TABS.map(([k, l, i]) => `<a class="tab" href="#${k}" ${k === active ? 'aria-current="page"' : ''}>${ic(i)}${l}</a>`).join('');
+  document.getElementById('tabs').innerHTML = `<div class="brand">旅行手帳</div>` + TABS.map(([k, l, i]) => `<a class="tab${k === 'more' ? ' more-tab' : ''}" href="#${k}" ${k === active ? 'aria-current="page"' : ''}>${ic(i)}${l}</a>`).join('')
+    + `<div class="side-sep"></div>` + MORE.map(([k, l, i]) => `<a class="tab side" href="#${k}" ${k === state.tab ? 'aria-current="page"' : ''}>${ic(i)}${l}</a>`).join('');
 }
 
 /* ---------- shared pieces ---------- */
@@ -457,18 +507,18 @@ V.today = async () => {
   const spent = exps.reduce((s, e) => s + twd(t, e.amount, e.currency), 0);
   const d = new Date();
   const trips = (await repo.list('trips')).sort((a, b) => (a.start_date || '').localeCompare(b.start_date || ''));
-  return `<header><div class="cap">${d.getMonth() + 1} 月 ${d.getDate()} 日（${WK[d.getDay()]}）</div><h1>${esc(title)}</h1></header>
-  <div class="chips trips" role="radiogroup" aria-label="選擇旅程">${trips.map(x => `<button type="button" class="chip ${x.id === t.id ? 'on' : ''}" role="radio" aria-checked="${x.id === t.id}" data-trip="${esc(x.id)}">${esc(x.name || '未命名旅程')}<small>${x.start_date ? md(x.start_date) : ''}${x.end_date ? '–' + md(x.end_date) : ''}</small></button>`).join('')}<button type="button" class="chip add" data-new="trips">${ic('plus')}新增旅程</button></div>
-  <section class="card sand trip"><div><div class="lab" style="color:var(--accent)">目前旅程</div><h2 style="font-size:20px;line-height:28px">${esc(t.name)}</h2>
+  return `<header class="t-head"><div class="cap">${d.getMonth() + 1} 月 ${d.getDate()} 日（${WK[d.getDay()]}）</div><h1>${esc(title)}</h1></header>
+  <div class="chips trips t-chips" role="radiogroup" aria-label="選擇旅程">${trips.map(x => `<button type="button" class="chip ${x.id === t.id ? 'on' : ''}" role="radio" aria-checked="${x.id === t.id}" data-trip="${esc(x.id)}">${esc(x.name || '未命名旅程')}<small>${x.start_date ? md(x.start_date) : ''}${x.end_date ? '–' + md(x.end_date) : ''}</small></button>`).join('')}<button type="button" class="chip add" data-new="trips">${ic('plus')}新增旅程</button></div>
+  <section class="card sand trip t-hero"><div><div class="lab" style="color:var(--accent)">目前旅程</div><h2 style="font-size:20px;line-height:28px">${esc(t.name)}</h2>
   <div class="cap">${esc(t.destination)} · ${md(t.start_date)}–${md(t.end_date)} · ${ds.length} 天${t.companions ? ' · 與 ' + esc(t.companions) : ''}</div></div>
   ${next ? `<button type="button" class="flight" data-edit="transports:${esc(next.id)}" style="text-align:left"><span class="ico">${ic(I('mode', next.mode, 'plane'))}</span><span><b style="font-weight:700">${esc(next.code)} · ${md(next.depart_at.slice(0, 10))} ${next.depart_at.slice(11)} → ${(next.arrive_at || '').slice(11)}</b><br><span class="cap">${esc(next.origin)} ${esc(next.terminal || '')} → ${esc(next.destination)}</span></span></button>` : ''}</section>
-  <section class="list"><div class="row between"><h2>${sub} · ${mdw(dayKey)}</h2><a href="#plan" class="lab" style="color:var(--accent)">看全部</a></div>
+  <section class="list t-plans"><div class="row between"><h2>${sub} · ${mdw(dayKey)}</h2><a href="#plan" class="lab" style="color:var(--accent)">看全部</a></div>
   ${plans.length ? bySlot(plans, dayKey) : '<div class="empty">這天還沒有行程</div>'}</section>
-  <section class="grid2">
+  <section class="grid2 t-stats">
    <a class="card" href="#packing" style="color:inherit;text-decoration:none"><span class="lab">行李打包</span><span class="num">${packed} / ${pack.length}</span><span class="bar"><i style="width:${pack.length ? packed / pack.length * 100 : 0}%;background:var(--sage)"></i></span></a>
    <a class="card" href="#shop" style="color:inherit;text-decoration:none"><span class="lab">購物清單</span><span class="num">${bought} / ${shop.length}</span><span class="bar"><i style="width:${shop.length ? bought / shop.length * 100 : 0}%"></i></span></a>
   </section>
-  <section class="list"><div class="row between"><h2>今天支出 · ${mdw(today)}</h2><a href="#spend" class="lab" style="color:var(--accent)">看記帳</a></div>
+  <section class="list t-spend"><div class="row between"><h2>今天支出 · ${mdw(today)}</h2><a href="#spend" class="lab" style="color:var(--accent)">看記帳</a></div>
    <div class="card" style="padding:4px 16px;gap:0"><div class="lr"><span class="t"><span class="cap">已花費（換算台幣）</span></span><span class="num">${money(spent)}</span></div>
    ${exps.map(e => `<button type="button" class="lr" data-edit="expenses:${esc(e.id)}"><span class="ico">${ic(I('spendCat', e.category, 'dots'))}</span><span class="t"><b>${esc(e.title)}</b><span class="cap">${L('spendCat', e.category)} · ${L('pay', e.pay_method)}</span></span>
    <span class="amt"><b style="font-weight:500">${money(e.amount, e.currency)}</b>${e.currency !== 'TWD' ? `<span class="cap">≈ ${money(twd(t, e.amount, e.currency))}</span>` : ''}</span></button>`).join('') || '<div class="cap" style="padding:4px 0 12px">今天還沒有支出，點右下角記一筆</div>'}</div></section>`;
@@ -479,15 +529,15 @@ V.plan = async () => {
   if (!state.day || !ds.includes(state.day)) state.day = ds.includes(today) ? today : ds[0];
   const all = await repo.list('plan_items', { trip_id: t.id });
   const plans = all.filter(p => p.date === state.day);
-  const i = ds.indexOf(state.day); const three = state.planView === '3day';
-  const s0 = Math.max(0, Math.min(i, ds.length - 3)); const win = three ? ds.slice(s0, s0 + 3) : [state.day];
-  const seg = `<div class="seg" role="group" aria-label="檢視方式">${[['day', '單日'], ['3day', '三天']].map(([k, l]) => `<button type="button" data-pv="${k}" aria-pressed="${(three ? '3day' : 'day') === k}">${l}</button>`).join('')}</div>`;
-  return `<header class="head"><div><h1>行程</h1><div class="cap">${esc(t.name)} · ${all.length} 個安排 · 長按可拖移</div></div>
+  const i = ds.indexOf(state.day); const allv = state.planView === 'all' && WIDE(); const three = state.planView === '3day' || allv;
+  const s0 = allv ? 0 : Math.max(0, Math.min(i, ds.length - 3)); const win = allv ? ds : three ? ds.slice(s0, s0 + 3) : [state.day];
+  const seg = `<div class="seg" role="group" aria-label="檢視方式">${[['day', '單日'], ['3day', '三天'], ...(WIDE() ? [['all', '全部']] : [])].map(([k, l]) => `<button type="button" data-pv="${k}" aria-pressed="${(allv ? 'all' : three ? '3day' : 'day') === k}">${l}</button>`).join('')}</div>`;
+  return `<header class="head"><div><h1>行程</h1><div class="cap">${esc(t.name)} · ${all.length} 個安排 · ${WIDE() ? '按住拖曳可移動' : '長按可拖移'}</div></div>
    <button type="button" class="btn soft" data-act="ai">${ic('sparkle')}一鍵排程</button></header>
   ${await reqCards(t)}
   ${state.lastBatch && state.lastBatch.length ? `<div class="row between card" style="padding:8px 16px"><span class="cap">剛剛用一鍵排程加了 ${state.lastBatch.length} 項</span><button type="button" class="btn mini" data-act="aiundo">復原</button></div>` : ''}
   <div class="chips" role="tablist">${ds.map(d => { const x = parseD(d); return `<button type="button" role="tab" class="chip ${win.includes(d) ? 'on' : ''}" data-day="${d}" aria-selected="${win.includes(d)}">${md(d)} ${WK[x.getDay()]}<small>${all.filter(p => p.date === d).length} 項</small></button>`; }).join('')}</div>
-  ${three ? `<section class="list"><div class="row between"><h2>第 ${s0 + 1}–${s0 + win.length} 天</h2>${seg}</div><div class="cols">${win.map(d => { const r = all.filter(p => p.date === d); return `<div class="col"><div class="col-h"><b>${md(d)}</b> <span class="cap">${WK[parseD(d).getDay()]}</span></div>${bySlot(r, d, true)}${r.length ? '' : '<div class="cap" style="text-align:center;padding:8px 0">沒有安排</div>'}</div>`; }).join('')}</div></section>`
+  ${three ? `<section class="list"><div class="row between"><h2>第 ${s0 + 1}–${s0 + win.length} 天</h2>${seg}</div><div class="cols" style="--n:${win.length}">${win.map(d => { const r = all.filter(p => p.date === d); return `<div class="col"><div class="col-h"><b>${md(d)}</b> <span class="cap">${WK[parseD(d).getDay()]}</span></div>${bySlot(r, d, true)}${r.length ? '' : '<div class="cap" style="text-align:center;padding:8px 0">沒有安排</div>'}</div>`; }).join('')}</div></section>`
   : `<section class="list"><div class="row between"><h2>第 ${i + 1} 天 · ${mdw(state.day)}</h2>${seg}</div>${plans.length ? '' : '<div class="empty">這天還沒有行程，點右下角加一個</div>'}${bySlot(plans, state.day, true)}</section>`}`;
 };
 
@@ -507,7 +557,7 @@ V.places = async () => {
   return `<header class="head"><div><h1>收藏</h1><div class="cap">${all.length} 個地點 · ${all.filter(p => planned.has(p.id)).length} 個已排進行程</div></div></header>
   <div class="chips">${[['all', '全部'], ...Object.entries(E.placeType).map(([k, v]) => [k, v[0]])].map(([k, l]) => `<button type="button" class="chip ${f === k ? 'on' : ''}" data-pf="${k}">${l}</button>`).join('')}</div>
   <div class="chips" aria-label="依地區篩選">${[['all', '全部地區', all.length], ...areas.map(([k, n]) => [k, k, n])].map(([k, l, n]) => `<button type="button" class="chip ar ${ar === k ? 'on' : ''}" data-pa="${esc(k)}" aria-pressed="${ar === k}">${k === 'all' ? ic('pin') : ''}${esc(l)}${k === 'all' ? '' : `<span class="n">${n}</span>`}</button>`).join('')}</div>
-  <section class="list" style="gap:14px">${list.map(card).join('') || `<div class="empty">${ar !== 'all' && f !== 'all' ? '這個地區還沒有這類收藏' : '這個分類還沒有收藏'}</div>`}</section>`;
+  <section class="list place-grid" style="gap:14px">${list.map(card).join('') || `<div class="empty">${ar !== 'all' && f !== 'all' ? '這個地區還沒有這類收藏' : '這個分類還沒有收藏'}</div>`}</section>`;
 };
 
 V.spend = async () => {
@@ -550,7 +600,7 @@ V.packing = async () => {
   return `${back}<header class="head"><div><h1>行李清單</h1><div class="cap">每趟旅行共用 · 有圖釘的必要項目重置後保留</div></div></header>
   <section class="card"><div class="row between"><h2>已打包 ${done} / ${all.length}</h2><b style="color:var(--sage);font-weight:500">${all.length ? Math.round(done / all.length * 100) : 0}%</b></div><span class="bar"><i style="width:${all.length ? done / all.length * 100 : 0}%;background:var(--sage)"></i></span>
   <div class="row" style="gap:8px"><button type="button" class="btn" style="flex:1" data-act="packreset">重置清單</button><button type="button" class="btn" style="flex:1" data-new="packing_items">${ic('plus')}加一項</button></div></section>
-  ${cats.map(c => `<section class="card" style="gap:0;padding:12px 16px"><span class="lab">${esc(c)}</span>${all.filter(p => (p.category || '其他') === c).map(p => `<div class="lr ${p.packed ? 'off' : ''}">
+  ${cats.map(c => `<section class="card pk-cat" style="gap:0;padding:12px 16px"><span class="lab">${esc(c)}</span>${all.filter(p => (p.category || '其他') === c).map(p => `<div class="lr ${p.packed ? 'off' : ''}">
    <button type="button" class="box ${p.packed ? 'on' : ''}" data-toggle="packing_items:${esc(p.id)}:packed" aria-label="打包 ${esc(p.name)}" aria-pressed="${!!p.packed}">${ic('check')}</button>
    <button type="button" class="t" style="text-align:left" data-edit="packing_items:${esc(p.id)}"><b>${esc(p.name)}${p.qty > 1 ? ` <span class="cap">×${+p.qty}</span>` : ''}</b></button>${p.essential ? `<span class="pin" title="必要">${ic('pin')}</span>` : ''}</div>`).join('')}</section>`).join('')}`;
 };
@@ -663,7 +713,7 @@ const syncNote = () => { const s = repo.status, n = repo.pending;
 function drawSync() { const el = document.getElementById('sync'); if (!el) return; const t = syncNote(); el.textContent = t; el.hidden = !t; }
 async function render() {
   const h = location.hash.slice(1); state.tab = V[h] ? h : 'today';
-  drawTabs(); drawSync();
+  drawTabs(); drawSync(); document.body.dataset.tab = repo.status === 'signedout' ? 'login' : state.tab;
   if (repo.status === 'signedout') { $view.innerHTML = loginView(); document.getElementById('fab').style.display = 'none'; document.getElementById('tabs').style.display = 'none'; return; }
   document.getElementById('tabs').style.display = '';
   if (!(await repo.list('trips')).length) {
@@ -926,8 +976,8 @@ const dm = document.createElement('div'); dm.className = 'dropmark';
 $view.addEventListener('pointerdown', e => {
   if (state.tab !== 'plan' || e.button > 0) return;
   const row = e.target.closest('.plan-row'); if (!row || e.target.closest('.check')) return;
-  Object.assign(drag, { row, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, id: row.dataset.id, to: null });
-  clearTimeout(drag.timer); drag.timer = setTimeout(startDrag, 380);
+  Object.assign(drag, { row, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, id: row.dataset.id, to: null, mouse: e.pointerType === 'mouse' });
+  clearTimeout(drag.timer); drag.timer = setTimeout(startDrag, drag.mouse ? 100000 : 380);
 });
 function startDrag() { drag.timer = null; const r = drag.row; if (!r?.isConnected) return; drag.on = true;
   const b = r.getBoundingClientRect(); drag.dx = drag.x - b.left; drag.dy = drag.y - b.top;
@@ -940,7 +990,7 @@ function findTarget() { const el = document.elementFromPoint(drag.x, drag.y); co
   grp.insertBefore(dm, before || null); drag.to = { date: grp.dataset.date, slot: grp.dataset.slot, before: before?.dataset.id || null }; }
 function autoScroll() { if (!drag.on) return; const v = drag.y < 90 ? -10 : drag.y > innerHeight - 150 ? 10 : 0; if (v) { scrollBy(0, v); findTarget(); } requestAnimationFrame(autoScroll); }
 document.addEventListener('pointermove', e => {
-  if (drag.timer && !drag.on) { if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 8) { clearTimeout(drag.timer); drag.timer = null; } return; }
+  if (drag.timer && !drag.on) { if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 8) { clearTimeout(drag.timer); drag.timer = null; if (drag.mouse) { drag.x = e.clientX; drag.y = e.clientY; startDrag(); } } return; }
   if (!drag.on) return; drag.x = e.clientX; drag.y = e.clientY; moveGhost(); findTarget();
 });
 document.addEventListener('pointerup', () => endDrag(true));
