@@ -8,7 +8,7 @@
 <script>try{var th=localStorage.getItem('tj-theme');if(th==='light'||th==='dark')document.documentElement.dataset.theme=th}catch(e){}</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="app-version" content="7">
+<meta name="app-version" content="8">
 <title>旅行手帳</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -867,7 +867,12 @@ const sheetEl = document.getElementById('sheet');
 sheetEl.addEventListener('focusin', e => { const b = e.target.closest('.combo'); if (b && e.target.tagName === 'INPUT') { drawSug(b, true); setTimeout(() => { if (!b.querySelector('.sug').hidden) b.querySelector('.sug').scrollIntoView({ block: 'nearest' }); }, 320); } });
 sheetEl.addEventListener('focusout', e => { const b = e.target.closest('.combo'); if (b && !b.contains(e.relatedTarget)) setTimeout(() => { if (!b.contains(document.activeElement)) drawSug(b, false); }, 180); });
 sheetEl.addEventListener('input', e => { const b = e.target.closest('.combo'); if (b) drawSug(b, true); });
-sheetEl.addEventListener('keydown', e => { const b = e.target.closest('.combo'); if (!b) return; if (e.key === 'Escape' && !b.querySelector('.sug').hidden) { e.stopPropagation(); drawSug(b, false); } });
+sheetEl.addEventListener('keydown', e => { const b = e.target.closest('.combo'); if (!b) return; const list = b.querySelector('.sug');
+  if (e.key === 'Escape' && !list.hidden) { e.stopPropagation(); drawSug(b, false); return; }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (list.hidden) drawSug(b, true); const os = [...list.querySelectorAll('[data-sug]')]; if (!os.length) return;
+    let i = os.findIndex(o => o.classList.contains('act')); i = e.key === 'ArrowDown' ? (i + 1) % os.length : (i <= 0 ? os.length - 1 : i - 1);
+    os.forEach((o, j) => { o.classList.toggle('act', j === i); o.setAttribute('aria-selected', j === i); }); os[i].scrollIntoView({ block: 'nearest' }); return; }
+  if (e.key === 'Enter' && !list.hidden) { const a = list.querySelector('[data-sug].act'); if (a) { e.preventDefault(); a.click(); } } });
 ['pointerdown', 'mousedown'].forEach(t => sheetEl.addEventListener(t, e => { if (e.target.closest('.sug button,[data-sugtog]')) e.preventDefault(); }));
 sheetEl.addEventListener('click', e => {
   const tg = e.target.closest('[data-sugtog]'); if (tg) { const b = tg.closest('.combo'), inp = b.querySelector('input'); if (b.querySelector('.sug').hidden) { if (document.activeElement !== inp) inp.focus({ preventScroll: true }); drawSug(b, true); } else drawSug(b, false); return; }
